@@ -1,5 +1,10 @@
 # LAPORAN AUDIT LIVE PENUH — OneZentra Web System
 
+> **STATUS: HISTORIS (arsip).** Snapshot per 3 Nov 2026; mobile di luar scope.
+> Bukan status rilis saat ini. Acuan terkini: [`README.md`](README.md),
+> [`../WEB_APP_FLOW.md`](../WEB_APP_FLOW.md), dan
+> [`../MOBILE_APP_FLOW.md`](../MOBILE_APP_FLOW.md).
+
 **Tanggal:** 3 November 2026 · **Metode:** audit live step-by-step (server berjalan, request nyata + simulasi alur SPA akurat via cookie jar/CSRF) · **Scope:** Laravel backend + Next.js frontend (`onezentra-web/`). Mobile (`onezentra_mobile/`) di luar scope.
 
 ---

@@ -14,12 +14,15 @@ menggunakan HP, tanpa kertas. Semua dicatat otomatis dan bisa ditelusuri kembali
 - Proses penerimaan barang lebih cepat.
 - Data tersimpan dan bisa dicek ulang (riwayat).
 - Setiap orang hanya melihat menu sesuai perannya.
+- Aplikasi bisa memperbarui dirinya sendiri tanpa lewat Play Store.
 
 ---
 
 ## 2. Flow Cara Kerja (Chart)
 
 ![Flow Cara Kerja Mobile](MOBILE_APP_FLOW.png)
+
+> Diagram diperbarui 29 November 2026.
 
 Alur utama: **Login → Menu → Check In → Validasi SJ → Check Out → Riwayat/Opname → Selesai.**
 
@@ -31,37 +34,50 @@ Alur utama: **Login → Menu → Check In → Validasi SJ → Check Out → Riwa
 1. Buka aplikasi → login.
 2. Pilih **Check In Point**.
 3. Scan atau ketik PO / Nopol kendaraan.
-4. Periksa dokumen & kendaraan.
+4. Periksa dokumen, kendaraan, dan **Rencana Tiba (ETA)**.
 5. Catat **Gate IN**.
 
 ### 3.2 Validasi SJ (Cheker)
 1. Pilih **Validasi SJ** → buka PO dari daftar.
 2. Cek tiap item barang satu per satu.
 3. Isi qty aktual, tanggal expired, dan kondisi barang.
-4. Jika kondisi khusus → ambil foto bukti.
-5. Simpan → cetak label batch otomatis.
+4. Qty mendukung **satuan komposit** (CRT/BALL dan PCS) sesuai master NPN.
+5. Jika kondisi khusus → ambil foto bukti.
+6. Simpan → cetak label batch otomatis.
 
 ### 3.3 Check Out Point (Cheker)
 1. Pilih **Check Out Point** → pilih receiving aktif.
 2. Cek detail penerimaan.
-3. Konfirmasi **selesai bongkar**.
+3. Konfirmasi **Bongkar Selesai**.
 
 ---
 
 ## 4. Fitur Pendukung
 
-- **Riwayat** — lihat semua transaksi Gate, Validasi, dan Penerimaan.
-- **Opname Stok** — monitoring barang mendekati expired & tugas hitung fisik.
-- **Tema** — ganti terang/gelap sesuai kenyamanan.
+- **Pengingat** — banner di Home menampilkan gate, validasi, dan rencana kirim
+  yang terlambat; detailnya bisa dibuka lewat bottom sheet.
+- **Riwayat** — satu pintu untuk transaksi Gate, Validasi, Penerimaan, dan
+  **Opname**.
+- **Sesi Opname** — petugas menginput hasil hitung fisik dan disposisi barang
+  kadaluarsa. Sesi dibuat & ditugaskan dari web; monitoring/analisa tetap di web.
+- **Tema** — pilihan **Terang** dan **Gelap** (manual, tidak mengikuti tema HP),
+  tersimpan dan dipulihkan tanpa restart.
 - **Ganti Server** — alamat server bisa diubah dari layar login bila perlu.
+- **Pembaruan aplikasi** — saat dibuka, aplikasi mengecek versi terbaru. Update
+  opsional bisa ditunda; update wajib (di bawah versi minimum atau ditandai
+  `force`) menutup aplikasi sampai APK baru dipasang. Gagal cek (offline) tidak
+  menghalangi pemakaian.
+- **Menu sesuai izin** — kartu menu disembunyikan bila role tidak punya izin
+  (`gate.view`, `sj_validation.view`, `receiving.view`, `opname.session.view`,
+  dst.).
 
 ---
 
 ## 5. Hasil Akhir
 
 Semua transaksi tersimpan dan terlacak: dari kendaraan masuk (Gate IN), validasi
-barang, sampai bongkar selesai (Check Out). Data ini menjadi dasar laporan dan
-riwayat yang bisa dilihat kapan saja.
+barang, sampai bongkar selesai (Check Out). Data ini menjadi dasar laporan,
+pengingat, dan riwayat yang bisa dilihat kapan saja.
 
 ---
 
@@ -94,8 +110,11 @@ mendukung mode terang/gelap. Contoh tampilan dapat dilihat langsung di aplikasi.
 | Check In | `gate/pages/gate_page.dart` | `GateProvider` | `GateRepository` | `POST /gate-transactions` |
 | Validasi SJ | `validation/pages/validation_page.dart` | `ValidationProvider` | `ValidationRepository` | `POST /sj-validations/{id}/scan` |
 | Check Out | `unload/pages/unload_page.dart` | `UnloadProvider` | `UnloadRepository` | `POST /receivings/{id}/complete` |
-| Riwayat | `history/pages/history_page.dart` | — | Gate/Validation/Inbound Repo | `GET /gate-transactions`, `/sj-validations`, `/receivings` |
-| Opname | `opname/pages/opname_expired*.dart` | — | Opname Repositories | `GET /opname-expired` |
+| Riwayat | `history/pages/history_page.dart` | — | Gate/Validation/Inbound/Opname Repo | `GET /gate-transactions`, `/sj-validations`, `/receivings`, `/opname-sessions` |
+| Sesi Opname | `opname/pages/opname_expired_session_page.dart` | `OpnameExpiredSessionProvider` | `OpnameExpiredSessionRepository` | `GET/POST /opname-sessions` |
+| Riwayat Opname | `opname/pages/opname_history_page.dart` | — | `OpnameExpiredSessionRepository` | `GET /opname-sessions` |
+| Pengingat | `home/widgets/reminder_banner.dart` | — | `ReminderRepository` | `GET /reminders` |
+| Update APK | `core/app_update/app_update_gate.dart` | — | `AppUpdateService` | `GET /app/update-info` |
 
 Permission yang dipakai (contoh): `gate.view`, `gate.create`, `sj_validation.view`,
 `receiving.view`, `receiving.edit`, `opname.view`, `opname.session.view`.

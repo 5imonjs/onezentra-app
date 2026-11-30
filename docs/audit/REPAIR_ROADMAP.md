@@ -1,5 +1,9 @@
 # Repair Roadmap
 
+> **STATUS: SUPERSEDED (arsip).** Snapshot per 2 Nov 2026; fase remediasi di
+> bawah sudah dilampaui. Acuan terkini: [`README.md`](README.md) dan
+> [`DOCS_AUDIT_2026-11-29.md`](DOCS_AUDIT_2026-11-29.md).
+
 Remediation status after the user's approval to fix the audit's security
 findings. Changes are local and uncommitted; no production action was taken.
 

@@ -1,4 +1,8 @@
 # FULL SYSTEM AUDIT — OneZentra Mobile Flutter
+
+> **STATUS: HISTORIS (arsip).** Snapshot per 31 Okt 2026; bukan status mobile
+> saat ini. Acuan terkini: [`README.md`](README.md) dan
+> [`../MOBILE_APP_FLOW.md`](../MOBILE_APP_FLOW.md).
 Audit date: 31 Oct 2026 | Auditor: AI Assistant | Evidence: git log, flutter analyze, file inspection
 
 ## 1. PROJECT STRUCTURE

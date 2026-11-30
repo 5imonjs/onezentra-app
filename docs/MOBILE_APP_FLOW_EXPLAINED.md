@@ -1,6 +1,6 @@
 # Flow & Penjelasan Aplikasi Mobile OneZentra
 
-Gambar: `docs/MOBILE_APP_FLOW.png`
+Gambar: `docs/MOBILE_APP_FLOW.png` (diperbarui 29 November 2026)
 
 ## Tujuan
 Aplikasi mobile OneZentra adalah alat lapangan (handheld) untuk Security & Cheker agar
@@ -13,11 +13,12 @@ backend Laravel yang sama dengan web.
 3. **Check Out Point** — Cheker pilih receiving aktif, cek detail, konfirmasi selesai bongkar (status → COMPLETED).
 
 ## Fitur Pendukung
-- **Riwayat**: Gate, Validasi, dan Penerimaan dalam satu tempat.
-- **Opname Expired**: monitoring batch mendekati/melewati expired.
-- **Sesi Opname**: tugas hitung fisik & disposisi (ditugaskan dari web).
-- **Tema**: light/dark, disimpan di perangkat.
+- **Pengingat**: banner di Home untuk gate, validasi, dan rencana kirim yang terlambat.
+- **Riwayat**: Gate, Validasi, Penerimaan, dan Opname dalam satu tempat.
+- **Sesi Opname**: tugas hitung fisik & disposisi (ditugaskan dari web; monitoring/analisa di web).
+- **Tema**: light/dark manual, disimpan di perangkat.
 - **Panel Server**: ganti alamat API dari layar login.
+- **Pembaruan aplikasi**: cek versi saat dibuka; update opsional bisa ditunda, update wajib mengunci aplikasi sampai APK baru dipasang.
 
 ## Implementasi (ringkas)
 | Proses | Layar | Provider | Repository | Endpoint contoh |
@@ -26,8 +27,10 @@ backend Laravel yang sama dengan web.
 | Check In | `gate/pages/gate_page.dart` | `GateProvider` | `GateRepository` | `POST /gate-transactions` |
 | Validasi SJ | `validation/pages/validation_page.dart` | `ValidationProvider` | `ValidationRepository` | `POST /sj-validations/{id}/scan` |
 | Check Out | `unload/pages/unload_page.dart` | `UnloadProvider` | `UnloadRepository` | `POST /receivings/{id}/complete` |
-| Riwayat | `history/pages/history_page.dart` | — | Gate/Validation/Inbound Repo | `GET /gate-transactions`, `/sj-validations`, `/receivings` |
-| Opname | `opname/pages/opname_expired*.dart` | — | Opname Repositories | `GET /opname-expired` |
+| Riwayat | `history/pages/history_page.dart` | — | Gate/Validation/Inbound/Opname Repo | `GET /gate-transactions`, `/sj-validations`, `/receivings`, `/opname-sessions` |
+| Sesi Opname | `opname/pages/opname_expired_session_page.dart` | `OpnameExpiredSessionProvider` | `OpnameExpiredSessionRepository` | `GET /opname-sessions` |
+| Pengingat | `home/widgets/reminder_banner.dart` | — | `ReminderRepository` | `GET /reminders` |
+| Update APK | `core/app_update/app_update_gate.dart` | — | `AppUpdateService` | `GET /app/update-info` |
 
 Permission contoh: `gate.view`, `gate.create`, `sj_validation.view`, `receiving.view`,
 `receiving.edit`, `opname.view`, `opname.session.view`.

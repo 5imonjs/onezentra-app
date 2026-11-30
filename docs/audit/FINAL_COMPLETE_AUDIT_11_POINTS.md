@@ -1,4 +1,7 @@
 # FULL SYSTEM COMPLETENESS AUDIT — 11 TITIK (Post-Fix Verification)
+
+> **STATUS: HISTORIS (arsip).** Snapshot per 31 Okt 2026; checklist ini sudah
+> dilampaui perubahan November. Acuan terkini: [`README.md`](README.md).
 > Tidak ada klaim palsu. Setiap bagian berdasarkan bukti kode, DB, endpoint, atau keberadaan file.
 > Target 100% = 100% requirement dipetakan + diverifikasi; yang belum diverifikasi = UNVERIFIED (bukan VERIFIED).
 

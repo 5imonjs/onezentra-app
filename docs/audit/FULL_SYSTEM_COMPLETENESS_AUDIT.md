@@ -1,5 +1,8 @@
 # FULL SYSTEM COMPLETENESS AUDIT — Multi-Region & Multi-Depo
 
+> **STATUS: HISTORIS (arsip).** Snapshot per 31 Okt 2026; banyak klaim DB belum
+> diverifikasi. Acuan terkini: [`README.md`](README.md).
+
 > Perintah audit menyeluruh. Tidak diklaim 100% tanpa bukti. Setiap bagian yang belum terverifikasi dinyatakan UNVERIFIED.
 
 ---

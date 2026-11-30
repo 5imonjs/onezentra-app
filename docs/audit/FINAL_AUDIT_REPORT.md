@@ -1,5 +1,9 @@
 # FULL SYSTEM AUDIT — FINAL REPORT (31 Oct 2026)
 
+> **STATUS: HISTORIS (arsip).** Snapshot per 31 Okt 2026; bukan status sistem
+> saat ini. Acuan terkini: [`README.md`](README.md) dan
+> [`../MOBILE_APP_FLOW.md`](../MOBILE_APP_FLOW.md).
+
 Status: COMPLETE | Build: PASS | No blocking errors (severity 8)
 
 ---

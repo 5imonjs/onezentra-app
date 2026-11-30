@@ -1,4 +1,8 @@
 # HASIL FULL SYSTEM COMPLETENESS AUDIT — Multi-Region & Multi-Depo
+
+> **STATUS: HISTORIS (arsip).** Snapshot per 31 Okt 2026; banyak item masih
+> `UNVERIFIED` dan tidak boleh dibaca sebagai status kini. Acuan terkini:
+> [`README.md`](README.md).
 # Perintah final: audit menyeluruh setelah refaktor dan perbaikan login.
 
 > Prinsip: Tidak ada klaim 100% tanpa bukti kode, DB, endpoint, dan test.

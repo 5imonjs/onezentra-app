@@ -1,5 +1,9 @@
 # Audit Komprehensif ONEZENTRA Web (A - Z) - SETELAH PERBAIKAN
 
+> **STATUS: HISTORIS (arsip).** Snapshot per 30 Okt 2026; belum mencakup
+> perubahan November. Acuan terkini: [`README.md`](README.md) dan
+> [`../WEB_APP_FLOW.md`](../WEB_APP_FLOW.md).
+
 **Tanggal audit:** 30 Okt 2026  
 **Status Build:** `next build` berhasil, `tsc --noEmit` bersih, `eslint` bersih (0 error, 0 warning), `vitest` 400/400 test lulus.
 

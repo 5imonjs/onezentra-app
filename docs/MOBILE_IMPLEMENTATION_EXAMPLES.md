@@ -87,23 +87,25 @@ await _postMultipart(
 ## 5. Riwayat (Terpadu)
 
 - **Layar**: `lib/features/history/pages/history_page.dart`
-- **Repository**: `GateRepository`, `ValidationRepository`, `InboundRepository`
+- **Repository**: `GateRepository`, `ValidationRepository`, `InboundRepository`, `OpnameExpiredSessionRepository`
 - **Endpoint**:
   - `GET /gate-transactions`
   - `GET /sj-validations`
   - `GET /receivings`
-- **Permission**: `gate.view`, `sj_validation.view`, `receiving.view`
-- **Catatan**: satu halaman untuk Gate, Validasi, dan Penerimaan (tab), sesuai izin pengguna.
+  - `GET /opname-sessions`
+- **Permission**: `gate.view`, `sj_validation.view`, `receiving.view`, `opname.session.view`
+- **Catatan**: satu halaman untuk Gate, Validasi, Penerimaan, dan Opname (tab), sesuai izin pengguna.
 
 ## 6. Opname Expired & Sesi Opname
 
-- **Layar**: `lib/features/opname/pages/opname_expired_page.dart`, `opname_expired_session_page.dart`
+- **Layar**: `lib/features/opname/pages/opname_expired_page.dart`, `opname_expired_session_page.dart`, `opname_history_page.dart`
 - **Repository**: `OpnameExpiredRepository`, `OpnameExpiredSessionRepository`
 - **Endpoint**:
-  - `GET /opname-expired`
-  - `GET /opname-expired-sessions`, `start`, verifikasi item, `submit`, `cancel`, `assign`
+  - `GET /opname-expired` (monitoring read-only)
+  - `GET /opname-sessions`, `GET /opname-sessions/{id}`
+  - `POST /opname-sessions/{id}/start`, `/waves`, `/items/{itemId}`, `/mark-complete`, `/cancel`
 - **Permission**: `opname.view`, `opname.session.view`
-- **Catatan**: sesi dibuat & ditugaskan dari web; mobile menampilkan & mengerjakan tugas hitung fisik.
+- **Catatan**: sesi dibuat & ditugaskan dari web; mobile menampilkan & mengerjakan tugas hitung fisik. Menu monitoring sengaja disembunyikan dari Home (analisa di web), tetapi route/halamannya tetap ada.
 
 ## 7. Navigasi & Guard (Router)
 
@@ -138,6 +140,15 @@ const Map<String, List<String>> _routePermissions = {
 
 - **Banner offline**: `lib/shared/widgets/network_banner.dart` + `NetworkStatusProvider`.
 - **App update gate**: `lib/core/app_update/app_update_gate.dart`, `app_update_checker.dart`.
+- **Endpoint**: `GET /app/update-info?platform=android` → `release` (version, APK URL, sha256, notes, force) + `min_supported_code`.
+- **Perilaku**: build di bawah `min_supported_code` atau rilis ber-flag `force` = wajib update; versi lebih tinggi = dialog opsional. Gagal cek tidak memblokir aplikasi.
+
+## 11. Pengingat Keterlambatan
+
+- **Layar**: `lib/features/home/widgets/reminder_banner.dart` (banner di Home + bottom sheet)
+- **Repository**: `ReminderRepository` (`lib/features/home/repositories/reminder_repository.dart`)
+- **Endpoint**: `GET /reminders` (opsional `kode_depo`)
+- **Perilaku**: auto-refresh saat app resume + polling berkala; ringkasan gate, validasi SJ, dan rencana kirim yang melewati batas waktu.
 
 ---
 
@@ -149,6 +160,8 @@ const Map<String, List<String>> _routePermissions = {
 | Check In | `gate/pages/gate_page.dart` | `GateProvider` | `GateRepository` |
 | Validasi SJ | `validation/pages/validation_page.dart` | `ValidationProvider` | `ValidationRepository` |
 | Check Out | `unload/pages/unload_page.dart` | `UnloadProvider` | `UnloadRepository` |
-| Riwayat | `history/pages/history_page.dart` | — | Gate/Validation/Inbound Repo |
-| Opname | `opname/pages/opname_expired*.dart` | — | Opname Repositories |
+| Riwayat | `history/pages/history_page.dart` | — | Gate/Validation/Inbound/Opname Repo |
+| Opname | `opname/pages/opname_expired*.dart` | `OpnameExpiredSessionProvider` | Opname Repositories |
+| Pengingat | `home/widgets/reminder_banner.dart` | — | `ReminderRepository` |
+| Update APK | `core/app_update/app_update_gate.dart` | — | `AppUpdateService` |
 | Navigasi | `main.dart` (GoRouter) | `AuthProvider` | — |

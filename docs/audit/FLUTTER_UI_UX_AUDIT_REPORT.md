@@ -1,5 +1,9 @@
 # FULL UI/UX AUDIT REPORT — OneZentra Mobile Flutter
 
+> **STATUS: HISTORIS (arsip).** Snapshot per 31 Okt 2026; mengaudit 11 halaman,
+> sekarang 14 halaman + auto-update. Acuan terkini: [`README.md`](README.md) dan
+> [`../MOBILE_APP_FLOW.md`](../MOBILE_APP_FLOW.md).
+
 Standard: Material Design 3 | Date: 31 Oct 2026 | Auditor: AI Assistant
 Method: Code inspection (LayoutBuilder, Expanded, SafeArea, ThemeData, ColorScheme, responsive patterns) + build verification (`flutter analyze lib/` clean after `flutter pub get`)
 

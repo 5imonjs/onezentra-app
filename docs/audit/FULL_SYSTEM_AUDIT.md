@@ -1,5 +1,9 @@
 # Full System Audit
 
+> **STATUS: SUPERSEDED (arsip).** Snapshot per 2 Nov 2026; klaim mobile tidak
+> diaudit dan 3 test web gagal sudah tidak berlaku. Acuan terkini:
+> [`README.md`](README.md).
+
 Audit date: 2026-11-02
 Status: **Partial audit; not certified production-ready.** After the audit,
 the user approved security remediation: the Composer advisory and conditional

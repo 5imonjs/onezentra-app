@@ -1,5 +1,9 @@
 # Audit ONEZENTRA Mobile (Flutter) — UI/UX, Layout, Tema, Pewarnaan
 
+> **STATUS: SUPERSEDED (arsip).** Snapshot per 30 Okt 2026; pernyataan
+> "selalu dark" tidak berlaku lagi (sekarang Light/Dark manual). Acuan terkini:
+> [`README.md`](README.md) dan [`../MOBILE_APP_FLOW.md`](../MOBILE_APP_FLOW.md).
+
 Tanggal: 30 Okt 2026  
 Project: `onezentra_mobile/`  
 Flutter: 3.41.2 (Dart 3.11.0)  

@@ -1,5 +1,10 @@
 # Audit Issues
 
+> **STATUS: SUPERSEDED (arsip).** Snapshot per 2 Nov 2026; bukan status sistem
+> saat ini. Klaim jumlah test di sini sudah bertentangan dengan audit live
+> 3 Nov. Acuan terkini: [`README.md`](README.md) dan
+> [`../WEB_APP_FLOW.md`](../WEB_APP_FLOW.md).
+
 Priorities describe audit risk, not proof that every failing test corresponds
 to a production defect. After the audit, the user approved remediation of the
 security findings A-02 and A-03; both are resolved in the working tree but

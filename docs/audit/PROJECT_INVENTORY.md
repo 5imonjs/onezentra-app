@@ -1,5 +1,9 @@
 # Project Inventory
 
+> **STATUS: SUPERSEDED (arsip).** Snapshot per 2 Nov 2026; hitungan halaman
+> sudah berubah (kini 40 halaman web, 14 halaman mobile). Acuan terkini:
+> [`README.md`](README.md) dan [`DOCS_AUDIT_2026-11-29.md`](DOCS_AUDIT_2026-11-29.md).
+
 Audit snapshot: 2026-11-02. This inventory records repository structure and
 automated route/file counts; it is not evidence that every workflow was
 manually exercised.
