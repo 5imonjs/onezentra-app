@@ -301,17 +301,15 @@ class ReceivingItemController extends Controller
         ]);
 
         $qtyPcs = $validated['qty_pcs'] ?? null;
-        $conversionFactor = null;
         $npn = Npn::query()
             ->where('BOSnetszProductId', $validated['kode_barang'])
             ->orWhere('SAPszProductId', $validated['kode_barang'])
             ->first();
 
-        if ($npn && $npn->decUomConversion1) {
-            $conversionFactor = (float) $npn->decUomConversion1;
-            if ($qtyPcs === null) {
-                $qtyPcs = ((float) $validated['qty_crt']) * $conversionFactor;
-            }
+        $conversionFactor = $npn?->pcConversion();
+
+        if ($conversionFactor !== null && $conversionFactor > 0 && $qtyPcs === null) {
+            $qtyPcs = ((float) $validated['qty_crt']) * $conversionFactor;
         }
 
         $attributes = [

@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Npn;
 use App\Models\OpnameExpiredBaselineImport;
 use App\Models\OpnameExpiredSession;
 use App\Models\Permission;
@@ -23,7 +24,7 @@ class ReceivingItemControllerTest extends TestCase
         parent::setUp();
 
         $role = Role::firstOrCreate(['slug' => 'receiving_edit'], ['name' => 'Receiving Edit']);
-        foreach (['penerimaan.view', 'penerimaan.edit', 'penerimaan.delete'] as $slug) {
+        foreach (['penerimaan.view', 'penerimaan.create', 'penerimaan.edit', 'penerimaan.delete'] as $slug) {
             $perm = Permission::firstOrCreate(['slug' => $slug], ['name' => $slug, 'menu_group' => 'Penerimaan']);
             $role->permissions()->syncWithoutDetaching([$perm->id]);
         }
@@ -59,6 +60,29 @@ class ReceivingItemControllerTest extends TestCase
             'nama_depo' => 'Depo Test',
             'condition' => 'GOOD',
         ]);
+    }
+
+    public function test_store_uses_npn_conversion_fallback_when_conversion1_is_null(): void
+    {
+        Npn::create([
+            'BOSnetszProductId' => 'B-CONV-STORE',
+            'szNickName' => 'Produk Konversi',
+            'BOSnetdecUom' => '12',
+            'SAPdecUom' => '24',
+            'decUomConversion1' => null,
+        ]);
+
+        $this->postJson('/api/v1/receiving-items', [
+            'kode_barang' => 'B-CONV-STORE',
+            'nama_barang' => 'Produk Konversi',
+            'qty_crt' => 5,
+            'satuan' => 'CRT',
+            'expired_date' => '2027-01-01',
+        ])->assertCreated();
+
+        $item = ReceivingItem::where('kode_barang', 'B-CONV-STORE')->firstOrFail();
+        $this->assertSame(12.0, (float) $item->conversion_factor);
+        $this->assertSame(60.0, (float) $item->qty_pcs);
     }
 
     public function test_update_receiving_item_sj_and_manual(): void

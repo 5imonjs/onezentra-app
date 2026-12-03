@@ -56,12 +56,18 @@ class Npn extends Model
     public function pcConversion(): ?float
     {
         if ($this->decUomConversion1 !== null && is_numeric((string) $this->decUomConversion1)) {
-            return (float) $this->decUomConversion1;
+            $conversion = (float) $this->decUomConversion1;
+            if ($conversion > 0) {
+                return $conversion;
+            }
         }
 
         foreach ([$this->BOSnetdecUom, $this->SAPdecUom] as $candidate) {
             if ($candidate !== null && is_numeric(trim((string) $candidate))) {
-                return (float) trim((string) $candidate);
+                $conversion = (float) trim((string) $candidate);
+                if ($conversion > 0) {
+                    return $conversion;
+                }
             }
         }
 

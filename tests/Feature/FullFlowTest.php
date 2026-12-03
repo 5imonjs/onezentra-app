@@ -262,7 +262,7 @@ class FullFlowTest extends TestCase
      */
     public function test_npn_import_sets_depo_from_user(): void
     {
-        $npnImport = new NpnImport($this->user);
+        $npnImport = new NpnImport($this->user, validateHeaders: false);
         $collection = new Collection([[
             'bosnetszproductid' => 'B-IMP-01',
             'sznickname' => 'Produk Import',
@@ -303,7 +303,7 @@ class FullFlowTest extends TestCase
         ]);
 
         // Import dengan kode yang sama
-        $npnImport = new NpnImport($this->user);
+        $npnImport = new NpnImport($this->user, validateHeaders: false);
         $collection = new Collection([[
             'bosnetszproductid' => 'B-UPD-01',
             'sznickname' => 'Produk Update New',

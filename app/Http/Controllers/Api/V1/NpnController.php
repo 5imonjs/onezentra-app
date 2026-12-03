@@ -70,13 +70,13 @@ class NpnController extends Controller
         $validated = $request->validate([
             'kode_depo' => 'nullable|string|max:255',
             'nama_depo' => 'nullable|string|max:255',
-            'BOSnetszProductId' => 'nullable|string|max:20',
-            'SAPszProductId' => 'nullable|string|max:20',
+            'BOSnetszProductId' => 'nullable|string|max:50',
+            'SAPszProductId' => 'nullable|string|max:50',
             'szNickName' => 'nullable|string|max:50',
             'szShortDescription' => 'nullable|string|max:255',
-            'szCompUomId' => 'nullable|string|max:20',
+            'szCompUomId' => 'nullable|string|max:50',
             'BOSnetszUomId' => 'nullable|string|max:20',
-            'szBarcode' => 'nullable|string|max:20',
+            'szBarcode' => 'nullable|string|max:100',
             'is_provisional' => 'nullable|boolean',
             'provisional_note' => 'nullable|string|max:255',
         ]);
@@ -121,8 +121,8 @@ class NpnController extends Controller
         );
 
         $validated = $request->validate([
-            'BOSnetszProductId' => 'nullable|string|max:20',
-            'SAPszProductId' => 'nullable|string|max:20',
+            'BOSnetszProductId' => 'nullable|string|max:50',
+            'SAPszProductId' => 'nullable|string|max:50',
             'szNickName' => 'nullable|string|max:50',
             'szNickNameNew' => 'nullable|string|max:255',
             'szShortDescription' => 'nullable|string|max:255',
@@ -147,8 +147,8 @@ class NpnController extends Controller
             'szCat9Description' => 'nullable|string|max:100',
             'szCategory_10' => 'nullable|string|max:20',
             'szCat10Description' => 'nullable|string|max:100',
-            'szCompUomId' => 'nullable|string|max:20',
-            'szCompUomDesc' => 'nullable|string|max:50',
+            'szCompUomId' => 'nullable|string|max:50',
+            'szCompUomDesc' => 'nullable|string|max:100',
             'BOSnetszUomId' => 'nullable|string|max:20',
             'BOSnetdecUom' => 'nullable|string|max:50',
             'SAPszUomId' => 'nullable|string|max:20',
@@ -161,9 +161,9 @@ class NpnController extends Controller
             'decHeight' => 'nullable|numeric|min:0',
             'decVolume' => 'nullable|numeric|min:0',
             'decStoreTemp' => 'nullable|string|max:20',
-            'szBarcode' => 'nullable|string|max:20',
-            'szBarcodeSekunder' => 'nullable|string|max:20',
-            'szBarcodeTersier' => 'nullable|string|max:20',
+            'szBarcode' => 'nullable|string|max:100',
+            'szBarcodeSekunder' => 'nullable|string|max:100',
+            'szBarcodeTersier' => 'nullable|string|max:100',
             'szStatus' => 'nullable|string|max:10',
             'dtmValidEnd' => 'nullable|date',
             'SAPszSalesOrgId' => 'nullable|string|max:10',
@@ -223,6 +223,13 @@ class NpnController extends Controller
                 'imported' => $import->imported,
                 'updated' => $import->updated,
             ]);
+        } catch (ValidationException $e) {
+            Log::warning('NPN Import Validation Error', ['errors' => $e->errors()]);
+
+            return response()->json([
+                'message' => 'Import gagal: '.collect($e->errors())->flatten()->implode(' '),
+                'errors' => $e->errors(),
+            ], 422);
         } catch (ExcelValidationException $e) {
             $failures = $e->failures();
             Log::error('NPN Import Validation Error', ['failures' => $failures]);

@@ -7,6 +7,10 @@ use App\Models\Npn;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Collection;
+use Illuminate\Validation\ValidationException;
+use Maatwebsite\Excel\Facades\Excel;
+use PhpOffice\PhpSpreadsheet\Spreadsheet;
+use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 use Tests\TestCase;
 
 class NpnImportTest extends TestCase
@@ -35,7 +39,7 @@ class NpnImportTest extends TestCase
      */
     private function import(array $rows): NpnImport
     {
-        $import = new NpnImport($this->user);
+        $import = new NpnImport($this->user, validateHeaders: false);
         $import->collection(new Collection($rows));
 
         return $import;
@@ -145,5 +149,124 @@ class NpnImportTest extends TestCase
             'BOSnetszProductId' => 'B-CSP4OK',
             'szNickName' => 'CSP4OK',
         ]);
+    }
+
+    public function test_import_rejects_file_without_the_required_headers(): void
+    {
+        $this->expectException(ValidationException::class);
+
+        $import = new NpnImport($this->user);
+        $import->collection(new Collection([[
+            'bosnetszproductid' => 'B-HEADER',
+        ]]));
+    }
+
+    public function test_import_clears_1970_sentinel_and_keeps_real_valid_end_date(): void
+    {
+        $legacy = Npn::create([
+            'BOSnetszProductId' => 'B-DATE-OLD',
+            'szNickName' => 'Produk Lama',
+            'dtmValidEnd' => '1970-01-01 19:23:41',
+        ]);
+
+        $this->import([
+            [
+                'bosnetszproductid' => 'B-DATE-OLD',
+                'dtmvalidend' => '1970-01-01 19:23:41',
+            ],
+            [
+                'bosnetszproductid' => 'B-DATE-NEW',
+                'sznickname' => 'Produk Baru',
+                'dtmvalidend' => '2026-12-31',
+            ],
+        ]);
+
+        $this->assertNull($legacy->fresh()->dtmValidEnd);
+        $this->assertSame(
+            '2026-12-31 00:00:00',
+            Npn::where('BOSnetszProductId', 'B-DATE-NEW')->firstOrFail()->dtmValidEnd->toDateTimeString()
+        );
+    }
+
+    public function test_import_derives_uom_conversion_and_preserves_existing_nickname_new(): void
+    {
+        $existing = Npn::create([
+            'BOSnetszProductId' => 'B-CONVERSION',
+            'szNickName' => 'Nama Lama',
+            'szNickNameNew' => 'Nama Baru',
+        ]);
+
+        $this->import([[
+            'bosnetszproductid' => 'B-CONVERSION',
+            'bosnetdecuom' => '12',
+            'sapdecuom' => '24',
+        ]]);
+
+        $fresh = $existing->fresh();
+        $this->assertSame(12.0, (float) $fresh->decUomConversion1);
+        $this->assertSame('Nama Baru', $fresh->szNickNameNew);
+    }
+
+    public function test_import_leaves_nickname_new_empty_for_a_new_product_when_file_has_no_value(): void
+    {
+        $this->import([[
+            'bosnetszproductid' => 'B-NEW-NICK',
+            'sznickname' => 'Nama Lama',
+        ]]);
+
+        $this->assertNull(
+            Npn::where('BOSnetszProductId', 'B-NEW-NICK')->firstOrFail()->szNickNameNew
+        );
+    }
+
+    public function test_import_rejects_an_overlong_barcode(): void
+    {
+        $this->expectException(ValidationException::class);
+
+        $this->import([[
+            'bosnetszproductid' => 'B-BARCODE',
+            'szbarcode' => str_repeat('X', 101),
+        ]]);
+    }
+
+    public function test_import_rejects_duplicate_bos_ids_inside_the_file(): void
+    {
+        $this->expectException(ValidationException::class);
+
+        $this->import([
+            ['bosnetszproductid' => 'B-DUPLICATE'],
+            ['bosnetszproductid' => 'B-DUPLICATE'],
+        ]);
+    }
+
+    public function test_import_only_reads_the_first_sheet(): void
+    {
+        $spreadsheet = new Spreadsheet;
+        $spreadsheet->getActiveSheet()->setTitle('NPN30');
+        $spreadsheet->getActiveSheet()->fromArray([
+            ['bosnetszproductid', 'sznickname'],
+            ['B-FIRST-SHEET', 'Produk Sheet Utama'],
+        ]);
+
+        $secondSheet = $spreadsheet->createSheet();
+        $secondSheet->setTitle('PIVOT');
+        $secondSheet->fromArray([
+            ['bosnetszproductid', 'sznickname'],
+            ['B-SECOND-SHEET', 'Produk Sheet Kedua'],
+        ]);
+
+        $path = sys_get_temp_dir().'/npn-import-'.uniqid('', true).'.xlsx';
+
+        try {
+            (new Xlsx($spreadsheet))->save($path);
+
+            Excel::import(new NpnImport($this->user, validateHeaders: false), $path);
+        } finally {
+            @unlink($path);
+        }
+
+        $this->assertDatabaseHas('npn', ['BOSnetszProductId' => 'B-FIRST-SHEET']);
+        $this->assertDatabaseMissing('npn', ['BOSnetszProductId' => 'B-SECOND-SHEET']);
+        $this->assertDatabaseCount('npn', 1);
     }
 }
