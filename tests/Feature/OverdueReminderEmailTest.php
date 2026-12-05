@@ -59,6 +59,25 @@ class OverdueReminderEmailTest extends TestCase
         ]);
     }
 
+    public function test_process_reminder_email_renders_professional_layout(): void
+    {
+        $html = (new ProcessReminderNotification(
+            'Rencana kirim belum diverifikasi',
+            'PO-0079-26-00006718',
+            'Depo Singkawang',
+            35,
+        ))->render();
+
+        $this->assertStringContainsString('Pengingat Proses Tertunda', $html);
+        $this->assertStringContainsString('Rencana kirim belum diverifikasi', $html);
+        $this->assertStringContainsString('PO-0079-26-00006718', $html);
+        $this->assertStringContainsString('Depo Singkawang', $html);
+        $this->assertStringContainsString('35 menit', $html);
+        $this->assertStringContainsString('Silakan buka aplikasi', $html);
+        $this->assertStringContainsString('maksimal sekali setiap 2 jam per dokumen', $html);
+        $this->assertStringContainsString('Email ini dikirim otomatis oleh sistem.', $html);
+    }
+
     public function test_command_mengirim_reminder_ke_penerima_terkonfigurasi(): void
     {
         $rencana = $this->rencana();

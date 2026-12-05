@@ -10,6 +10,7 @@ use App\Models\Role;
 use App\Models\StandarisasiTumpukan;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Mail;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
@@ -42,6 +43,50 @@ class StandarisasiTumpukanControllerTest extends TestCase
             'szNickName' => 'Produk STD', 'BOSnetszProductId' => 'B-STD-'.$suffix,
             'SAPszProductId' => 'SAP-STD-'.$suffix, 'szBarcode' => 'BC-STD-'.$suffix, 'szStatus' => 'EXISTING',
         ]);
+    }
+
+    public function test_status_email_renders_professional_layout_with_dd_mm_yyyy_date(): void
+    {
+        Carbon::setTestNow('2026-12-05 09:31:00');
+
+        try {
+            $npn = $this->makeNpn();
+            $row = StandarisasiTumpukan::create([
+                'npn_id' => $npn->id,
+                'tier' => 7,
+                'tinggi_tumpukan' => 7,
+                'total_tier_tinggi' => 49,
+                'status' => 'pending',
+                'requested_by_email' => 'garuda.logistic99@gmail.com',
+                'kode_depo' => 'DPT-A',
+                'nama_depo' => 'Depo Singkawang',
+            ]);
+            $row->load('npn');
+
+            $pending = (new StandarisasiStatusNotification($row))->render();
+            $this->assertStringContainsString('Standarisasi Tumpukan Diajukan', $pending);
+            $this->assertStringContainsString('MENUNGGU PERSETUJUAN', $pending);
+            $this->assertStringContainsString('garuda.logistic99@gmail.com', $pending);
+            $this->assertStringContainsString('05/12/2026 09:31', $pending);
+            $this->assertStringContainsString('Depo Singkawang', $pending);
+            $this->assertStringContainsString('49', $pending);
+            $this->assertStringContainsString('Silakan tinjau pengajuan', $pending);
+            $this->assertStringNotContainsString('05-12-2026', $pending);
+
+            $row->update(['status' => 'approved', 'approved_by_email' => 'blc@example.com']);
+            $approved = (new StandarisasiStatusNotification($row))->render();
+            $this->assertStringContainsString('Standarisasi Tumpukan Disetujui', $approved);
+            $this->assertStringContainsString('DISETUJUI', $approved);
+            $this->assertStringContainsString('sudah disetujui', $approved);
+
+            $row->update(['status' => 'rejected']);
+            $rejected = (new StandarisasiStatusNotification($row))->render();
+            $this->assertStringContainsString('Standarisasi Tumpukan Ditolak', $rejected);
+            $this->assertStringContainsString('DITOLAK', $rejected);
+            $this->assertStringContainsString('ajukan ulang', $rejected);
+        } finally {
+            Carbon::setTestNow();
+        }
     }
 
     public function test_store_creates_pending_with_computed_total(): void
