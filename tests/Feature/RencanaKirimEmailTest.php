@@ -8,6 +8,7 @@ use App\Models\EmailRecipient;
 use App\Models\Npn;
 use App\Models\Permission;
 use App\Models\RencanaKirim;
+use App\Models\RencanaKirimItem;
 use App\Models\Role;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -74,6 +75,37 @@ class RencanaKirimEmailTest extends TestCase
             'total_qty' => 10,
             'created_by' => $user->id,
         ]);
+    }
+
+    public function test_created_email_renders_summary_and_item_table_with_formatted_quantities(): void
+    {
+        $user = $this->planner();
+        $rencanaKirim = $this->createDraftRk($user);
+        $rencanaKirim->update([
+            'driver_name' => 'BARON',
+            'nopol' => 'B 9594 JEH',
+            'destination_name' => 'Depo Singkawang',
+            'total_qty' => 3350,
+        ]);
+        RencanaKirimItem::create([
+            'rencana_kirim_id' => $rencanaKirim->id,
+            'kode_barang' => '90103211168100',
+            'nama_barang' => 'OKJMBL20',
+            'jumlah' => 500,
+            'satuan' => 'CRT',
+        ]);
+
+        $html = (new RencanaKirimCreated($rencanaKirim->fresh()))->render();
+
+        $this->assertStringContainsString('Rencana Kirim Baru', $html);
+        $this->assertStringContainsString('RK Email Planner', $html);
+        $this->assertStringContainsString('Depo Singkawang', $html);
+        $this->assertStringContainsString('3.350,00', $html);
+        $this->assertStringContainsString('Daftar Barang', $html);
+        $this->assertStringContainsString('90103211168100', $html);
+        $this->assertStringContainsString('500,00', $html);
+        $this->assertStringContainsString('Silakan buka menu', $html);
+        $this->assertStringContainsString('Email ini dikirim otomatis oleh sistem.', $html);
     }
 
     public function test_create_sends_created_email_once_even_after_scheduling(): void
