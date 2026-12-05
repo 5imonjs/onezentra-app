@@ -82,6 +82,7 @@ class RencanaKirimEmailTest extends TestCase
         $user = $this->planner();
         $rencanaKirim = $this->createDraftRk($user);
         $rencanaKirim->update([
+            'rkh_date' => '2026-12-05',
             'driver_name' => 'BARON',
             'nopol' => 'B 9594 JEH',
             'destination_name' => 'Depo Singkawang',
@@ -100,6 +101,8 @@ class RencanaKirimEmailTest extends TestCase
         $this->assertStringContainsString('Rencana Kirim Baru', $html);
         $this->assertStringContainsString('RK Email Planner', $html);
         $this->assertStringContainsString('Depo Singkawang', $html);
+        $this->assertStringContainsString('05/12/2026', $html);
+        $this->assertStringNotContainsString('05-12-2026', $html);
         $this->assertStringContainsString('3.350,00', $html);
         $this->assertStringContainsString('Daftar Barang', $html);
         $this->assertStringContainsString('90103211168100', $html);

@@ -13,7 +13,7 @@
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="width: 100%; border-collapse: collapse; font-size: 14px;">
         <tr>
             <td style="padding: 10px 12px; width: 170px; border: 1px solid #e2e8f0; background: #f8fafc; color: #475569;">Tanggal RKH</td>
-            <td style="padding: 10px 12px; border: 1px solid #e2e8f0; font-weight: 600;">{{ optional($rencanaKirim->rkh_date)->format('d-m-Y') ?? '-' }}</td>
+            <td style="padding: 10px 12px; border: 1px solid #e2e8f0; font-weight: 600;">{{ optional($rencanaKirim->rkh_date)->format('d/m/Y') ?? '-' }}</td>
         </tr>
         <tr>
             <td style="padding: 10px 12px; border: 1px solid #e2e8f0; background: #f8fafc; color: #475569;">No. PO Transporter</td>

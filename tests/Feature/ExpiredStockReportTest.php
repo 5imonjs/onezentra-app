@@ -70,8 +70,10 @@ class ExpiredStockReportTest extends TestCase
             'kode_barang' => 'BRG-B',
             'nama_barang' => 'Produk B',
             'sumber_material' => 'PT Sumber',
-            'tanggal_penerimaan' => now()->subDay()->toDateString(),
-            'expired_date_ini' => now()->addDays(29)->toDateString(),
+            // Tanggal tetap supaya "Sisa Simpan" deterministik: 1 Mar → 1 Apr
+            // selalu 1 bulan 0 hari, tidak bergantung tanggal test dijalankan.
+            'tanggal_penerimaan' => '2026-03-01',
+            'expired_date_ini' => '2026-04-01',
             'sisa_hari' => 29,
             'status_ini' => 'PERHATIAN',
             'qty_ini_crt' => 10,

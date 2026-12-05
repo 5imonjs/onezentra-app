@@ -623,7 +623,9 @@ class PenerimaanExpiredReportTest extends TestCase
     public function test_export_dates_are_real_excel_dates_so_formulas_evaluate(): void
     {
         $this->makeClusterMaster('BRG-A', 'SAP-A', 'Small Cup');
-        $this->makeItem('BRG-A', '2026-12-01');
+        // Excel mengevaluasi TODAY() dari jam sistem, bukan Carbon::setTestNow().
+        // Pakai tahun jauh di depan supaya "Future" tidak pernah kedaluwarsa.
+        $this->makeItem('BRG-A', '2099-12-01', '2099-09-01');
 
         $sheet = $this->sheetFromResponse(
             $this->get('/api/v1/reports/penerimaan-batch-expired/export')->streamedContent()
