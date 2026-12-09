@@ -289,12 +289,34 @@ export default function EmailSettingsPage() {
                 </button>
               </div>
 
+              <div className="bg-card rounded-2xl shadow-sm border border-orange-200 p-6">
+                <div className="flex items-start gap-3">
+                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-orange-50 text-orange-600">
+                    <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5"><path strokeLinecap="round" strokeLinejoin="round" d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126zM12 15.75h.007v.008H12v-.008z" /></svg>
+                  </div>
+                  <div className="min-w-0">
+                    <h3 className="text-base font-bold text-foreground">Auto Reminder Produk Kritis</h3>
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      Sistem mengirim ringkasan produk berstatus <strong>KRITIS</strong> ke penerima tiap depo setiap pagi
+                      pukul <strong>07:00</strong>. Email hanya terkirim bila penerima untuk trigger ini sudah diatur.
+                    </p>
+                    <a
+                      href="/email-recipients?document_type=opname_expired&trigger=critical_reminder"
+                      className="btn-secondary mt-4 inline-flex w-full items-center justify-center"
+                    >
+                      Atur Penerima Pengingat Kritis
+                    </a>
+                  </div>
+                </div>
+              </div>
+
               <div className="bg-card rounded-2xl shadow-sm border border-border p-6">
                 <h3 className="text-base font-bold text-foreground mb-3">Informasi</h3>
                 <ul className="text-xs text-muted-foreground space-y-2 list-disc pl-4">
                   <li>Notifikasi dikirim otomatis saat rencana kirim dibuat.</li>
                   <li>Notifikasi hasil validasi dokumen dikirim ke BLC & CC.</li>
                   <li>Kelola penerima (TO/CC) di menu &quot;Penerima Email&quot;.</li>
+                  <li>Pengingat produk kritis masuk ke penerima Email dengan trigger &quot;Pengingat produk kritis (otomatis)&quot;.</li>
                 </ul>
               </div>
 
