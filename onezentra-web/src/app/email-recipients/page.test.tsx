@@ -30,11 +30,12 @@ vi.mock('@/lib/api', () => ({
 }));
 
 const optionsPayload = {
-  document_types: ['rencana_kirim', 'standarisasi_tumpukan'],
+  document_types: ['rencana_kirim', 'standarisasi_tumpukan', 'opname_expired'],
   triggers: ['created', 'submitted'],
   document_type_triggers: {
     rencana_kirim: ['created', 'cancelled'],
     standarisasi_tumpukan: ['submitted', 'approved', 'rejected'],
+    opname_expired: ['reminder', 'critical_reminder'],
   },
   fields: ['TO', 'CC'],
   users: [],
@@ -242,6 +243,21 @@ describe('EmailRecipientsPage', () => {
     const trigger = screen.getByLabelText('Trigger') as HTMLSelectElement;
     expect(Array.from(trigger.options).map((o) => o.value)).toEqual(['submitted', 'approved', 'rejected']);
     expect(screen.getByRole('option', { name: 'Standarisasi Tumpukan diajukan' })).toBeInTheDocument();
+  });
+
+  it('menampilkan trigger pengingat produk kritis (critical_reminder) untuk Monitoring Kedaluwarsa', async () => {
+    list.mockResolvedValue(listResponse([{ ...baseRecipient, id: 1, kode_depo: 'JKT01', field: 'TO' }]));
+
+    render(<EmailRecipientsPage />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Tambah Penerima' }));
+    await screen.findByRole('heading', { name: 'Tambah Penerima TO' });
+
+    fireEvent.change(screen.getByLabelText('Jenis Dokumen'), { target: { value: 'opname_expired' } });
+
+    const trigger = screen.getByLabelText('Trigger') as HTMLSelectElement;
+    expect(Array.from(trigger.options).map((o) => o.value)).toEqual(['reminder', 'critical_reminder', 'completed']);
+    expect(screen.getByRole('option', { name: 'Pengingat produk kritis (otomatis)' })).toBeInTheDocument();
   });
 
   it('mengirim filter & pencarian ke server (bukan menyaring di klien)', async () => {

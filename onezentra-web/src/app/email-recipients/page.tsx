@@ -171,6 +171,7 @@ const triggerOptions: Record<string, { value: string; label: string; description
   opname_expired: [
     { value: 'completed', label: 'Stock opname selesai', description: 'Terpicu saat sesi stock opname selesai (pemroses: modul Monitoring Kedaluwarsa).' },
     { value: 'reminder', label: 'Pengingat Monitoring Kedaluwarsa', description: 'Terpicu saat pengingat dikirim ke depo yang belum submit (pemroses: modul Monitoring Kedaluwarsa).' },
+    { value: 'critical_reminder', label: 'Pengingat produk kritis (otomatis)', description: 'Terpicu otomatis setiap pagi pukul 07:00 untuk produk berstatus KRITIS di depo masing-masing. Atur penerima TO/CC di sini agar email terkirim.' },
   ],
 };
 
@@ -289,7 +290,11 @@ export default function EmailRecipientsPage() {
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const doc = params.get('document_type');
+    const trigger = params.get('trigger');
     if (doc) setDocumentType(doc);
+    // Deep-link dari Setting Email: langsung fokus ke trigger pengingat
+    // produk kritis agar admin tidak perlu mencari dropdown lagi.
+    if (trigger) setTriggerFilter(trigger);
   }, []);
 
   const filtered = rawItems;

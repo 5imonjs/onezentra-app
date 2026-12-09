@@ -26,3 +26,9 @@ Schedule::command('reminders:send-overdue')
 Schedule::command('reminders:send-eta-overdue')
     ->everyFifteenMinutes()
     ->withoutOverlapping();
+
+// Ringkasan produk berstatus KRITIS per depo. Dikirim sekali pagi agar
+// pengingat tidak menjadi spam; penerima diatur di menu Penerima Email.
+Schedule::command('reminders:send-critical-stock')
+    ->dailyAt('07:00')
+    ->withoutOverlapping();

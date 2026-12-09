@@ -7,6 +7,7 @@ use App\Models\GateTransaction;
 use App\Models\RencanaKirim;
 use App\Models\SjValidation;
 use App\Models\User;
+use App\Services\Reminder\CriticalStockReminderService;
 use App\Services\Reminder\OverdueProcessService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -20,7 +21,41 @@ use Illuminate\Http\Request;
  */
 class ReminderController extends Controller
 {
-    public function __construct(private readonly OverdueProcessService $overdue) {}
+    public function __construct(
+        private readonly OverdueProcessService $overdue,
+        private readonly CriticalStockReminderService $criticalStock,
+    ) {}
+
+    /**
+     * Ringkasan produk KRITIS untuk popup mobile saat aplikasi pertama dibuka.
+     * Data mengikuti scope depot user dan hanya tersedia bila user berwenang
+     * melihat monitoring atau sesi opname.
+     */
+    public function criticalStock(Request $request): JsonResponse
+    {
+        /** @var User $user */
+        $user = $request->user();
+
+        abort_unless(
+            $user->hasAnyPermission(['opname.view', 'opname.session.view']),
+            403,
+            'Anda tidak memiliki akses ke data produk kritis.'
+        );
+
+        $kodeDepo = $request->string('kode_depo')->toString() ?: null;
+
+        if ($kodeDepo !== null && ! $user->canAccessDepotRow($kodeDepo)) {
+            abort(403, 'Anda tidak memiliki akses ke depo ini.');
+        }
+
+        $summary = $this->criticalStock->summary($user, $kodeDepo);
+
+        return response()->json([
+            'data' => $summary + [
+                'generated_at' => now()->toIso8601String(),
+            ],
+        ]);
+    }
 
     public function index(Request $request): JsonResponse
     {

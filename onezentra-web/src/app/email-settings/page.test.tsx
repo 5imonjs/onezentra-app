@@ -105,6 +105,16 @@ describe('EmailSettingsPage', () => {
     await waitFor(() => expect(notifyGlobal).toHaveBeenCalledWith('Email test terkirim', 'success'));
   });
 
+  it('menampilkan info auto reminder produk kritis dengan tautan ke penerima', async () => {
+    render(<EmailSettingsPage />);
+
+    expect(await screen.findByText('Auto Reminder Produk Kritis')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Atur Penerima Pengingat Kritis' })).toHaveAttribute(
+      'href',
+      '/email-recipients?document_type=opname_expired&trigger=critical_reminder',
+    );
+  });
+
   it('menonaktifkan seluruh kontrol dan menyembunyikan tombol simpan tanpa emails.edit', async () => {
     hasPermission.mockImplementation((permission: string) => permission === 'emails.view');
 

@@ -247,6 +247,7 @@ class EmailNotificationSeeder extends Seeder
         $opnameKinds = [
             'completed' => 'selesai',
             'reminder' => 'pengingat',
+            'critical_reminder' => 'produk kritis',
             'submitted' => 'menunggu persetujuan',
             'input_completed' => 'input selesai',
             'approved' => 'disetujui',

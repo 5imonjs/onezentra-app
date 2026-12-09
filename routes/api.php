@@ -121,6 +121,11 @@ Route::prefix('v1')->group(function () {
     Route::get('reminders', [ReminderController::class, 'index'])
         ->middleware(['auth:sanctum', 'throttle:600,1,api']);
 
+    // Popup produk KRITIS untuk mobile; izin dicek di controller karena
+    // pengguna sesi opname (tanpa opname.view) tetap boleh menerima popup.
+    Route::get('reminders/critical-stock', [ReminderController::class, 'criticalStock'])
+        ->middleware(['auth:sanctum', 'throttle:600,1,api']);
+
     Route::prefix('roles')->middleware(['auth:sanctum', 'throttle:600,1,api'])->group(function () {
         Route::get('/', [RoleController::class, 'index'])->middleware('permission:roles.view');
         Route::post('/', [RoleController::class, 'store'])->middleware('permission:roles.create');
