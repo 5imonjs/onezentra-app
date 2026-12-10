@@ -6,6 +6,7 @@ use App\Models\OpnameExpiredWave;
 use App\Models\User;
 use App\Services\OpnameExpiredService;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Carbon;
 
 /**
  * Sumber data tunggal untuk pengingat produk berstatus KRITIS.
@@ -152,16 +153,21 @@ class CriticalStockReminderService
             ->get();
 
         $total = (clone $base)->count();
+        $uniqueProducts = (clone $base)->distinct()->count('kode_barang');
         $qty = (clone $base)->selectRaw(
-            'COALESCE(SUM(COALESCE(qty_ini_crt, 0) + COALESCE(qty_koreksi_crt, 0)), 0) as total_crt'
+            'COALESCE(SUM(COALESCE(qty_ini_crt, 0) + COALESCE(qty_koreksi_crt, 0)), 0) as total_crt, '
+            .'COALESCE(SUM(COALESCE(qty_ini_pcs, 0) + COALESCE(qty_koreksi_pcs, 0)), 0) as total_pcs'
         )->first();
 
         return [
             'kode_depo' => $kodeDepo,
             'nama_depo' => $rows->first()?->nama_depo ?: $kodeDepo,
+            'week_end' => Carbon::parse($weekStart)->addDays(6)->toDateString(),
             'total' => $total,
+            'unique_products' => (int) $uniqueProducts,
             'shown' => $rows->count(),
             'total_qty_crt' => round((float) ($qty->total_crt ?? 0), 2),
+            'total_qty_pcs' => round((float) ($qty->total_pcs ?? 0), 2),
             'context_id' => (int) ($rows->first()?->id ?? 0),
             'rows' => $rows->map(fn (OpnameExpiredWave $wave): array => $this->itemPayload($wave))->all(),
         ];

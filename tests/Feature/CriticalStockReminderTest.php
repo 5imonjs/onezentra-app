@@ -125,13 +125,19 @@ class CriticalStockReminderTest extends TestCase
             return $mail->hasTo('ops@critical.test')
                 && $mail->depot['kode_depo'] === 'DPT-A'
                 && $mail->depot['total'] === 1
-                && str_contains($mail->envelope()->subject, '1 produk kritis di Depo DPT-A');
+                && str_contains($mail->envelope()->subject, '1 produk kritis · Depo DPT-A')
+                && str_contains($mail->envelope()->subject, '07/12/2026 s/d 13/12/2026');
         });
 
         $html = (string) Mail::sent(CriticalStockNotification::class)->first()->render();
         $this->assertStringContainsString('Pengingat Produk Kritis', $html);
         $this->assertStringContainsString('A-KRITIS', $html);
         $this->assertStringNotContainsString('A-EXPIRED', $html);
+        $this->assertStringContainsString('07/12/2026 s/d 13/12/2026', $html);
+        $this->assertStringContainsString('12/12/2026', $html);
+        $this->assertStringNotContainsString('2026-12-12', $html);
+        $this->assertStringContainsString('Mohon menjadi perhatian dan action plan Bapak/Ibu Leader.', $html);
+        $this->assertStringContainsString('Email dikirim otomatis — harap tidak membalas email ini.', $html);
 
         $this->assertSame(2, EmailNotificationLog::where('document_type', 'opname_expired')
             ->where('trigger', 'critical_reminder')
@@ -181,6 +187,21 @@ class CriticalStockReminderTest extends TestCase
         $this->artisan('reminders:send-critical-stock')->assertSuccessful();
 
         Mail::assertNothingSent();
+    }
+
+    public function test_depot_summary_memisahkan_produk_unik_dari_baris_dan_menghitung_total_pcs(): void
+    {
+        $this->wave('DPT-A', 'DUP', 'KRITIS', ['expired_date_ini' => '2026-12-10', 'qty_ini_crt' => 10, 'qty_ini_pcs' => 100]);
+        $this->wave('DPT-A', 'DUP', 'KRITIS', ['expired_date_ini' => '2026-12-20', 'qty_ini_crt' => 5, 'qty_ini_pcs' => 50]);
+        $this->wave('DPT-A', 'LAIN', 'KRITIS', ['qty_ini_crt' => 2, 'qty_ini_pcs' => 20]);
+
+        $depot = app(CriticalStockReminderService::class)->depotSummary('2026-12-07', 'DPT-A');
+
+        $this->assertSame(3, $depot['total']);
+        $this->assertSame(2, $depot['unique_products']);
+        $this->assertSame(17.0, $depot['total_qty_crt']);
+        $this->assertSame(170.0, $depot['total_qty_pcs']);
+        $this->assertSame('2026-12-13', $depot['week_end']);
     }
 
     public function test_service_menghitung_stok_efektif_setelah_koreksi(): void

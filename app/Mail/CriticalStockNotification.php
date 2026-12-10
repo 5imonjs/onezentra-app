@@ -7,6 +7,7 @@ use Illuminate\Mail\Mailable;
 use Illuminate\Mail\Mailables\Content;
 use Illuminate\Mail\Mailables\Envelope;
 use Illuminate\Queue\SerializesModels;
+use Illuminate\Support\Carbon;
 
 class CriticalStockNotification extends Mailable
 {
@@ -22,11 +23,13 @@ class CriticalStockNotification extends Mailable
 
     public function envelope(): Envelope
     {
-        $count = (int) ($this->depot['total'] ?? 0);
+        $count = (int) ($this->depot['unique_products'] ?? $this->depot['total'] ?? 0);
         $depot = $this->depot['nama_depo'] ?? $this->depot['kode_depo'] ?? '-';
+        $weekStart = Carbon::parse($this->weekStart)->format('d/m/Y');
+        $weekEnd = Carbon::parse($this->depot['week_end'] ?? $this->weekStart)->format('d/m/Y');
 
         return new Envelope(
-            subject: "[Pengingat] {$count} produk kritis di {$depot} — minggu {$this->weekStart}",
+            subject: "[Pengingat] {$count} produk kritis · {$depot} · {$weekStart} s/d {$weekEnd}",
         );
     }
 
