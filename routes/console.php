@@ -29,6 +29,9 @@ Schedule::command('reminders:send-eta-overdue')
 
 // Ringkasan produk berstatus KRITIS per depo. Dikirim sekali pagi agar
 // pengingat tidak menjadi spam; penerima diatur di menu Penerima Email.
+// Zona waktu eksplisit supaya tidak ikut APP_TIMEZONE server (default UTC):
+// tanpa ini `dailyAt('07:00')` benar-benar jalan 07:00 UTC = 14:00 WIB.
 Schedule::command('reminders:send-critical-stock')
     ->dailyAt('07:00')
+    ->timezone('Asia/Jakarta')
     ->withoutOverlapping();

@@ -218,6 +218,46 @@ Pastikan `storage/` dan `bootstrap/cache/` writable (umumnya sudah; kalau perlu
 Setiap kali `.env` berubah: `php artisan config:clear && php artisan config:cache`
 (config ter-cache tidak membaca env baru).
 
+#### A6.1 Update aplikasi (setelah ada perubahan kode)
+
+`git pull` saja **tidak cukup**: compiled Blade, config/route cache, dan proses
+queue worker yang masih hidup akan terus memakai versi lama. Setiap kali ada
+perubahan (khususnya view email/notifikasi, config, atau job):
+
+```bash
+cd ~/domains/api.onezentra.sbs/public_html
+git pull origin main
+php artisan optimize:clear          # buang config + route + view + event cache lama
+php artisan migrate --force         # bila ada migrasi baru
+php artisan config:cache
+php artisan route:cache
+php artisan view:cache
+php artisan queue:restart           # wajib bila QUEUE_CONNECTION != sync
+```
+
+Di VPS/PHP-FPM, reload FPM juga bila OPcache memakai
+`opcache.validate_timestamps=0` (bytecode file compiled view lama tetap
+tersaji sampai proses PHP di-restart):
+
+```bash
+sudo systemctl reload php8.4-fpm    # sesuaikan versi PHP
+```
+
+Verifikasi view yang benar-benar dipakai aplikasi:
+
+```bash
+php artisan tinker --execute '
+echo app("blade.compiler")->getCompiledPath(resource_path("views/emails/critical-stock-notification.blade.php"));
+'
+# lalu: grep -c "action plan Bapak/Ibu Leader" storage/framework/views/<hash>.php
+```
+
+Uji kirim tanpa menunggu jadwal:
+
+```bash
+php artisan reminders:send-critical-stock
+```
+
 #### A7. HTTPS subdomain
 
 hPanel → SSL → pasang **Let's Encrypt** gratis untuk `api.onezentra.sbs`, lalu
@@ -515,6 +555,8 @@ Checklist manual:
 | Tampil 404 di semua rute termasuk `/` | `.htaccess` mengarah ke `public/` tapi folder `public/` tak ada/salah lokasi | Cek struktur: `public_html/public/index.php` harus ada |
 | Gambar API tidak muncul | `BACKEND_URL` belum diset saat build | Set env lalu build/rebuild web di Hostinger |
 | Perubahan `.env` backend tak berefek | `config:cache` menyimpan nilai lama | `php artisan config:clear && php artisan config:cache` |
+| Teks email/notifikasi masih versi lama setelah `git pull` | Compiled view (`storage/framework/views`) atau queue worker masih memakai kode lama | `php artisan optimize:clear && php artisan view:cache && php artisan queue:restart`; VPS: reload PHP-FPM |
+| Job terjadwal jalan tidak sesuai jam WIB | `APP_TIMEZONE` tidak diset (default UTC) | Jadwal kritis sudah dipin ke `->timezone('Asia/Jakarta')`; untuk job lain set `APP_TIMEZONE=Asia/Jakarta` lalu `config:cache` |
 | Web build gagal `sh: next: command not found` | Deploy masih dari branch `main` (root = Laravel) atau Root Directory salah | Deploy dari branch **`web`** dengan Root directory kosong/`/`, build `npm run build` |
 | Build gagal `Failed to load next.config.ts` + `GLIBC_2.29 not found` | Server build Hostinger glibc lama → SWC native gagal (fallback WASM) → kompilasi config `.ts` rusak | Pastikan config bernama **`next.config.mjs`** (bukan `.ts`); rebuild |
 | `composer install` gagal di SSH | Ekstensi PHP kurang / versi PHP CLI beda | Aktifkan ekstensi di hPanel; pakai binary `php8.4` |

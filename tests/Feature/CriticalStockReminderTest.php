@@ -10,6 +10,8 @@ use App\Models\Permission;
 use App\Models\Role;
 use App\Models\User;
 use App\Services\Reminder\CriticalStockReminderService;
+use Illuminate\Console\Scheduling\Schedule;
+use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Mail;
 use Laravel\Sanctum\Sanctum;
@@ -220,5 +222,17 @@ class CriticalStockReminderTest extends TestCase
         $this->assertSame($wave->id, $summary['items'][0]['id']);
         $this->assertSame(6.0, $summary['items'][0]['qty_crt']);
         $this->assertSame(75.0, $summary['items'][0]['qty_pcs']);
+    }
+
+    public function test_jadwal_pengingat_kritis_jalan_pukul_tujuh_wib_apa_pun_timezone_server(): void
+    {
+        $this->app->make(Kernel::class)->bootstrap();
+
+        $event = collect($this->app->make(Schedule::class)->events())
+            ->first(fn ($event): bool => str_contains((string) $event->command, 'reminders:send-critical-stock'));
+
+        $this->assertNotNull($event, 'Jadwal reminders:send-critical-stock tidak terdaftar.');
+        $this->assertSame('0 7 * * *', $event->expression);
+        $this->assertSame('Asia/Jakarta', $event->timezone);
     }
 }
