@@ -553,20 +553,75 @@ class OpnameExpiredTest extends TestCase
         file_put_contents($temp, $response->streamedContent());
 
         try {
-            $rows = IOFactory::load($temp)->getActiveSheet()->rangeToArray('A1:U2');
+            $spreadsheet = IOFactory::load($temp);
+            $rows = $spreadsheet->getSheetByName('Detail SKU')->rangeToArray('A1:V2');
         } finally {
             @unlink($temp);
         }
 
-        $this->assertSame('Qty Sistem (CRT/ZAK)', $rows[0][4]);
-        $this->assertSame('Koreksi (CRT/ZAK)', $rows[0][6]);
-        $this->assertSame('Qty Stok (CRT/ZAK)', $rows[0][8]);
+        $this->assertSame('Nama Barang', $rows[0][2]);
+        $this->assertSame('Detail SKU', $rows[0][3]);
+        $this->assertSame('Minggu', $rows[0][4]);
+        $this->assertSame('Qty Sistem (CRT/ZAK)', $rows[0][5]);
+        $this->assertSame('Koreksi (CRT/ZAK)', $rows[0][7]);
+        $this->assertSame('Qty Stok (CRT/ZAK)', $rows[0][9]);
 
-        $this->assertEquals(335, (float) $rows[1][4]);
-        $this->assertEquals(100, (float) $rows[1][5]);
-        $this->assertEquals(-200, (float) $rows[1][6]);
-        $this->assertEquals(135, (float) $rows[1][8]);
-        $this->assertEquals(100, (float) $rows[1][9]);
+        $this->assertEquals(335, (float) $rows[1][5]);
+        $this->assertEquals(100, (float) $rows[1][6]);
+        $this->assertEquals(-200, (float) $rows[1][7]);
+        $this->assertEquals(135, (float) $rows[1][9]);
+        $this->assertEquals(100, (float) $rows[1][10]);
+        // Minggu ditulis dd/mm/yyyy, bukan Y-m-d mentah.
+        $this->assertSame('07/09/2026', $rows[1][4]);
+        $this->assertSame('Produk Export', $rows[1][2]);
+        $this->assertSame('Produk Export', $rows[1][3]);
+    }
+
+    public function test_export_memisahkan_nama_bersih_dan_detail_sku(): void
+    {
+        // Master NPN menyimpan deskripsi dalam format "SKU/ALIAS-NAMA".
+        // Sheet Nama Barang harus bersih, sheet Detail SKU tetap menyimpan
+        // string mentahnya agar bisa diaudit.
+        Npn::create([
+            'kode_depo' => 'DPO',
+            'nama_depo' => 'Depo Test',
+            'BOSnetszProductId' => '90101321112100',
+            'SAPszProductId' => '9000003143',
+            'szNickName' => 'BON5',
+            'szNickNameNew' => 'DBBCO5',
+            'szShortDescription' => 'DBBCO5/BON5-Dilan Bon Bon Chocolate 13gr',
+        ]);
+
+        $this->receipt(
+            '90101321112100',
+            'DBBCO5/BON5-Dilan Bon Bon Chocolate 13gr',
+            5,
+            '2027-01-01',
+            '2026-09-09',
+            60,
+        );
+        app(OpnameExpiredService::class)->generate();
+
+        $response = $this->get('/api/v1/opname-expired/export');
+        $response->assertOk();
+
+        $temp = tempnam(sys_get_temp_dir(), 'opname-export').'.xlsx';
+        file_put_contents($temp, $response->streamedContent());
+
+        try {
+            $spreadsheet = IOFactory::load($temp);
+            $rows = $spreadsheet->getSheetByName('Detail SKU')->rangeToArray('A1:V2');
+            $names = $spreadsheet->getSheetByName('Nama Barang')->rangeToArray('A1:B2');
+        } finally {
+            @unlink($temp);
+        }
+
+        $this->assertSame('Dilan Bon Bon Chocolate 13gr', $rows[1][2]);
+        $this->assertSame('DBBCO5/BON5-Dilan Bon Bon Chocolate 13gr', $rows[1][3]);
+        $this->assertSame('07/09/2026', $rows[1][4]);
+
+        $this->assertSame(['Kode Barang', 'Nama Barang'], $names[0]);
+        $this->assertSame(['90101321112100', 'Dilan Bon Bon Chocolate 13gr'], $names[1]);
     }
 
     public function test_wave_koreksi_is_used_as_next_week_baseline(): void
