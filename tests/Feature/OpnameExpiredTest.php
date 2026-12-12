@@ -596,10 +596,56 @@ class OpnameExpiredTest extends TestCase
             @unlink($temp);
         }
 
-        $this->assertSame('Qty Efektif (CRT/ZAK)', $rows[0][4]);
-        $this->assertSame('Qty Efektif (PCS)', $rows[0][5]);
-        $this->assertEquals(0, (float) $rows[1][4]);
-        $this->assertEquals(0, (float) $rows[1][5]);
+        $this->assertSame('Qty Efektif (CRT/ZAK)', $rows[0][6]);
+        $this->assertSame('Qty Efektif (PCS)', $rows[0][7]);
+        $this->assertEquals(0, (float) $rows[1][6]);
+        $this->assertEquals(0, (float) $rows[1][7]);
+    }
+
+    public function test_export_memisahkan_nama_old_new_dan_format_tanggal(): void
+    {
+        // Nama mentah "OLD/NEW-Deskripsi" dipisah dua kolom; nama pendek
+        // tanpa "/" masuk Old utuh. Minggu dd/mm/yyyy, Tanggal Penerimaan
+        // tepat setelah Minggu, dan kolom terakhir = timestamp checker.
+        $this->receipt('B-SPLIT-01', 'GRKJB7/ORJM-Garuda Rosta Kacang Panggang Jagung Bakar', 10, '2027-01-01', '2026-09-09', 10);
+        $this->receipt('B-SPLIT-02', 'GUMJB2', 10, '2027-01-01', '2026-09-09', 10);
+        app(OpnameExpiredService::class)->generate();
+
+        OpnameExpiredWave::where('kode_barang', 'B-SPLIT-01')->firstOrFail()
+            ->update(['validated_at' => '2026-09-10 08:30:15']);
+
+        $response = $this->get('/api/v1/opname-expired/export');
+        $response->assertOk();
+
+        $temp = tempnam(sys_get_temp_dir(), 'opname-export').'.xlsx';
+        file_put_contents($temp, $response->streamedContent());
+
+        try {
+            $rows = IOFactory::load($temp)->getActiveSheet()->toArray();
+        } finally {
+            @unlink($temp);
+        }
+
+        $this->assertSame('Nama Barang Old', $rows[0][2]);
+        $this->assertSame('Nama Barang New', $rows[0][3]);
+        $this->assertSame('Minggu', $rows[0][4]);
+        $this->assertSame('Tanggal Penerimaan', $rows[0][5]);
+        $this->assertSame('Tanggal Report Checker', $rows[0][18]);
+
+        $byKode = collect($rows)->keyBy(fn (array $r): string => (string) ($r[1] ?? ''));
+
+        $split = $byKode->get('B-SPLIT-01');
+        $this->assertNotNull($split);
+        $this->assertSame('GRKJB7', $split[2]);
+        $this->assertSame('ORJM', $split[3]);
+        $this->assertSame('07/09/2026', $split[4]);
+        $this->assertSame('09-09-2026', $split[5]);
+        $this->assertSame('10/09/2026 08:30:15', $split[18]);
+
+        $short = $byKode->get('B-SPLIT-02');
+        $this->assertNotNull($short);
+        $this->assertSame('GUMJB2', $short[2]);
+        $this->assertSame('-', $short[3]);
     }
 
     public function test_filter_stok_kosong_menangkap_qty_efektif_negatif(): void
