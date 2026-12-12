@@ -197,19 +197,19 @@ class ExpiredStockReportTest extends TestCase
         $this->assertSame('Detail SKU', $headings[5]);
         $this->assertSame('Minggu', $headings[6]);
 
-        // Kolom mentah, koreksi, dan stok final dipisah agar tidak ambigu.
-        $this->assertSame('Qty Sistem Awal (CRT/ZAK)', $headings[7]);
-        $this->assertSame('Qty Sistem Awal (PCS)', $headings[8]);
-        $this->assertSame('Koreksi Opname (CRT/ZAK)', $headings[9]);
-        $this->assertSame('Koreksi Opname (PCS)', $headings[10]);
-        $this->assertSame('Stok Final (CRT/ZAK)', $headings[11]);
-        $this->assertSame('Stok Final (PCS)', $headings[12]);
+        // Kolom mentah, koreksi, dan stok akhir dipisah agar tidak ambigu.
+        $this->assertSame('Qty Sistem (CRT/ZAK)', $headings[7]);
+        $this->assertSame('Qty Sistem (PCS)', $headings[8]);
+        $this->assertSame('Koreksi (CRT/ZAK)', $headings[9]);
+        $this->assertSame('Koreksi (PCS)', $headings[10]);
+        $this->assertSame('Qty Stok (CRT/ZAK)', $headings[11]);
+        $this->assertSame('Qty Stok (PCS)', $headings[12]);
 
         $this->assertEquals(10, (float) $rows[1][7]);
         $this->assertEquals(240, (float) $rows[1][8]);
         $this->assertEquals(-2, (float) $rows[1][9]);
         $this->assertEquals(-48, (float) $rows[1][10]);
-        // Stok final = 10 + (-2) = 8 CRT, 240 + (-48) = 192 PCS.
+        // Stok akhir = 10 + (-2) = 8 CRT, 240 + (-48) = 192 PCS.
         $this->assertEquals(8, (float) $rows[1][11]);
         $this->assertEquals(192, (float) $rows[1][12]);
 
@@ -218,22 +218,6 @@ class ExpiredStockReportTest extends TestCase
         $this->assertSame('-', $rows[1][4]);
         $this->assertSame('Produk B', $rows[1][5]);
         $this->assertSame(now()->startOfWeek()->format('d/m/Y'), $rows[1][6]);
-
-        // Sheet pertama = tabel stok real, hanya angka final (tanpa kolom
-        // sistem/koreksi) supaya user tidak membaca qty mentah sebagai stok.
-        $this->assertSame('Stok Final', $spreadsheet->getSheet(0)->getTitle());
-        $final = $spreadsheet->getSheetByName('Stok Final')->rangeToArray('A1:O2');
-        $this->assertSame(
-            ['Depo', 'Kode Barang', 'Nama Barang', 'New Name', 'Alias', 'Minggu', 'Expired Date', 'Sisa Hari', 'Status', 'Stok Final (CRT/ZAK)', 'Stok Final (PCS)', 'Sudah Opname', 'Tanggal Opname', 'Rekomendasi', 'Sumber Material'],
-            $final[0]
-        );
-        $this->assertSame('DPO', $final[1][0]);
-        $this->assertSame('BRG-B', $final[1][1]);
-        $this->assertSame('Produk B', $final[1][2]);
-        $this->assertSame('01-04-2026', $final[1][6]);
-        $this->assertEquals(8, (float) $final[1][9]);
-        $this->assertEquals(192, (float) $final[1][10]);
-        $this->assertSame('Belum', $final[1][11]);
 
         $nameSheet = $spreadsheet->getSheetByName('Nama Barang');
         $this->assertNotNull($nameSheet);

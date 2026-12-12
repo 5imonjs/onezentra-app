@@ -395,10 +395,9 @@ describe('OpnameExpiredPage', () => {
 
     // Total hari dipakai, bukan pembulatan 30 hari yang salah.
     expect((await screen.findAllByText('Lewat 259 hari')).length).toBeGreaterThan(0);
-    // Stok final ditampilkan eksplisit; PCS kosong ditulis 0, bukan tanda
-    // ambigu "—" (data qty PCS lama ditambal lewat backfill konversi).
-    expect(await screen.findByText('0 PCS')).toBeInTheDocument();
-    expect(screen.getByText('40 / 0')).toBeInTheDocument();
+    // PCS dan sumber material tidak lagi ditampilkan sebagai angka 0 / nama depo.
+    expect(await screen.findByText('PCS: —')).toBeInTheDocument();
+    expect(screen.getByText('40 / —')).toBeInTheDocument();
     expect(screen.getByText('— (supplier belum diisi)')).toBeInTheDocument();
     // Barang expired 8 bulan lalu baru diterima minggu ini → flag khusus.
     expect(await screen.findByText('Diterima setelah expired')).toBeInTheDocument();

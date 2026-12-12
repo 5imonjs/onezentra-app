@@ -1084,7 +1084,6 @@ class SjValidationController extends Controller
         $sjValidation->loadMissing('rencanaKirim');
         [, $receiving] = $this->ensureReceiving($sjValidation);
         $rencana = $sjValidation->rencanaKirim;
-        $extraConversion = Npn::findByCode((string) $extra->kode_barang)?->pcConversion();
 
         $item = ReceivingItem::firstOrCreate([
             'receiving_id' => $receiving->id,
@@ -1095,8 +1094,6 @@ class SjValidationController extends Controller
             'nama_barang' => $extra->nama_barang,
             'expected_qty' => $extra->qty,
             'actual_qty' => $extra->qty,
-            'qty_pcs' => $extraConversion !== null ? (float) $extra->qty * $extraConversion : null,
-            'conversion_factor' => $extraConversion,
             'satuan' => $extra->satuan,
             'condition' => $extra->condition ?? 'FISIK_BAGUS',
             'expired_date' => $extra->expired_date?->toDateString(),
@@ -1398,17 +1395,6 @@ class SjValidationController extends Controller
 
         $validationItems = $sjValidation->items()->get();
 
-        // Snapshot konversi CRT→PCS sekali per kode: tanpa ini baris
-        // VALIDASI_SJ masuk ledger dengan qty_pcs NULL dan monitoring
-        // kedaluwarsa menampilkan PCS kosong padahal master NPN tahu
-        // konversinya (mis. 1 ZAK = 20 PCS).
-        $conversions = $validationItems
-            ->pluck('kode_barang')
-            ->filter()
-            ->unique()
-            ->mapWithKeys(fn (string $kode): array => [$kode => Npn::findByCode($kode)?->pcConversion()])
-            ->all();
-
         $receiving = Receiving::create([
             'rencana_kirim_id' => $rencanaKirim->id,
             'total_expected_qty' => $validationItems->sum('expected_qty'),
@@ -1419,7 +1405,6 @@ class SjValidationController extends Controller
 
         foreach ($validationItems as $svItem) {
             $selisihQty = (float) $svItem->actual_qty - (float) $svItem->expected_qty;
-            $conversion = $conversions[$svItem->kode_barang] ?? null;
             $selisihReason = $selisihQty != 0 ? match ($svItem->condition) {
                 'FISIK_RUSAK' => 'Barang rusak',
                 'QTY_KURANG' => 'Qty kurang dari rencana',
@@ -1439,8 +1424,6 @@ class SjValidationController extends Controller
                 'nama_barang' => $svItem->nama_barang,
                 'expected_qty' => $svItem->expected_qty,
                 'actual_qty' => $svItem->actual_qty,
-                'qty_pcs' => $conversion !== null ? (float) $svItem->actual_qty * $conversion : null,
-                'conversion_factor' => $conversion,
                 'satuan' => $svItem->satuan,
                 'condition' => $svItem->condition ?? 'FISIK_BAGUS',
                 'expired_date' => $svItem->expired_date,

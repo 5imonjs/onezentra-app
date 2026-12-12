@@ -163,7 +163,7 @@ function qtyPairLabel(crt: number, pcs: number): string {
     return '—';
   }
 
-  return `${fnum(c)} / ${fnum(p)}`;
+  return `${fnum(c)} / ${p > 0 ? fnum(p) : '—'}`;
 }
 
 function badge(status?: string | null) {
@@ -1504,8 +1504,8 @@ export default function OpnameExpiredPage() {
                       <th scope="col" className="whitespace-nowrap px-5 py-3 text-left text-[11px] font-bold uppercase tracking-wider text-muted-foreground">Asal Data</th>
                       <th scope="col" className="whitespace-nowrap px-5 py-3 text-left"><SortHeader label="Principal 1" sortKey="principal_1" sort={sort} onSort={handleSort} /></th>
                       <th scope="col" className="whitespace-nowrap px-5 py-3 text-left"><SortHeader label="Principal 2" sortKey="principal_2" sort={sort} onSort={handleSort} /></th>
-                      <th scope="col" className="whitespace-nowrap px-5 py-3 text-right"><SortHeader label="Stok Final CRT" sortKey="crt" sort={sort} onSort={handleSort} align="right" /></th>
-                      <th scope="col" className="whitespace-nowrap px-5 py-3 text-right"><SortHeader label="Stok Final PCS" sortKey="pcs" sort={sort} onSort={handleSort} align="right" /></th>
+                      <th scope="col" className="whitespace-nowrap px-5 py-3 text-right"><SortHeader label="Qty CRT" sortKey="crt" sort={sort} onSort={handleSort} align="right" /></th>
+                      <th scope="col" className="whitespace-nowrap px-5 py-3 text-right"><SortHeader label="Qty PCS" sortKey="pcs" sort={sort} onSort={handleSort} align="right" /></th>
                       <th scope="col" className="whitespace-nowrap px-5 py-3 text-left"><SortHeader label="Tanggal Masuk" sortKey="penerimaan" sort={sort} onSort={handleSort} /></th>
                       <th scope="col" className="whitespace-nowrap px-5 py-3 text-left"><SortHeader label="Tanggal Kedaluwarsa" sortKey="expired" sort={sort} onSort={handleSort} /></th>
                       <th scope="col" className="whitespace-nowrap px-5 py-3 text-left"><SortHeader label="Sisa Hari" sortKey="sisa" sort={sort} onSort={handleSort} /></th>
@@ -1550,8 +1550,8 @@ export default function OpnameExpiredPage() {
                           <svg className="h-3.5 w-3.5 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5"><path strokeLinecap="round" strokeLinejoin="round" d="M15 10.5a3 3 0 11-6 0 3 3 0 016 0z" /><path strokeLinecap="round" strokeLinejoin="round" d="M19.5 10.5c0 7.142-7.5 11.25-7.5 11.25S4.5 17.642 4.5 10.5a7.5 7.5 0 1115 0z" /></svg>
                           {w.nama_depo || w.kode_depo || '-'}
                         </span>
-                        <span className="tabular-nums text-foreground"><span className="text-slate-400">Stok Final CRT:</span> <span className="font-semibold">{fnum(num(w.qty_ini_crt) + num(w.qty_koreksi_crt))}</span></span>
-                        <span className="tabular-nums text-foreground"><span className="text-slate-400">Stok Final PCS:</span> <span className="font-semibold">{fnum(num(w.qty_ini_pcs) + num(w.qty_koreksi_pcs))}</span></span>
+                        <span className="tabular-nums text-foreground"><span className="text-slate-400">Qty CRT:</span> <span className="font-semibold">{fnum(num(w.qty_ini_crt) + num(w.qty_koreksi_crt))}</span></span>
+                        <span className="tabular-nums text-foreground"><span className="text-slate-400">Qty PCS:</span> <span className="font-semibold">{fnum(num(w.qty_ini_pcs) + num(w.qty_koreksi_pcs))}</span></span>
                         {sourceBadge(w.source_mix)}
                         <span className="tabular-nums text-foreground"><span className="text-slate-400">Principal 1:</span> <span className="font-semibold">{w.principal_1 || '-'}</span></span>
                         <span className="tabular-nums text-foreground"><span className="text-slate-400">Principal 2:</span> <span className="font-semibold">{w.principal_2 || '-'}</span></span>
@@ -1660,15 +1660,15 @@ export default function OpnameExpiredPage() {
                 {/* Ringkasan */}
                 <div className="grid grid-cols-2 gap-3">
                   <div className="bg-popover rounded-xl p-3">
-                    <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Stok Final</p>
+                    <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Qty Minggu Ini</p>
                     <p className="text-lg font-bold text-foreground tabular-nums mt-1">
                       {current.composite_unit
-                        ? `${fnum(num(current.qty_ini_pcs) + num(current.qty_koreksi_pcs))} ${current.composite_unit}`
-                        : `${fnum(num(current.qty_ini_crt) + num(current.qty_koreksi_crt))} CRT`}
+                        ? `${fnum(num(current.qty_ini_pcs))} ${current.composite_unit}`
+                        : `${fnum(num(current.qty_ini_crt))} CRT`}
                     </p>
                     {!current.composite_unit && (
                       <p className="text-xs text-muted-foreground tabular-nums">
-                        {fnum(num(current.qty_ini_pcs) + num(current.qty_koreksi_pcs))} PCS
+                        {num(current.qty_ini_pcs) > 0 ? `${fnum(num(current.qty_ini_pcs))} PCS` : 'PCS: —'}
                       </p>
                     )}
                     {num(current.qty_koreksi_crt) !== 0 && (
@@ -1770,8 +1770,8 @@ export default function OpnameExpiredPage() {
                       </thead>
                       <tbody className="divide-y divide-gray-100">
                         <tr>
-                          <td className="px-3 py-2 text-muted-foreground text-xs">Stok Final (CRT / PCS)</td>
-                          <td className="px-3 py-2 text-right tabular-nums text-foreground">{qtyPairLabel(num(current.qty_ini_crt) + num(current.qty_koreksi_crt), num(current.qty_ini_pcs) + num(current.qty_koreksi_pcs))}</td>
+                          <td className="px-3 py-2 text-muted-foreground text-xs">Qty (CRT / PCS)</td>
+                          <td className="px-3 py-2 text-right tabular-nums text-foreground">{qtyPairLabel(current.qty_ini_crt, current.qty_ini_pcs)}</td>
                           <td className="px-3 py-2 text-right tabular-nums text-muted-foreground">{qtyPairLabel(current.qty_lalu_crt, current.qty_lalu_pcs)}</td>
                         </tr>
                         <tr>

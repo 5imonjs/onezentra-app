@@ -485,33 +485,6 @@ class SjValidationFlowTest extends TestCase
     }
 
     /**
-     * Baris VALIDASI_SJ wajib menyimpan konversi CRT→PCS saat lahir. Tanpa
-     * snapshot ini monitoring kedaluwarsa menampilkan PCS kosong walau master
-     * NPN punya faktor konversi (mis. 1 CRT = 20 PCS).
-     */
-    public function test_completed_validation_mencatat_konversi_pcs_dari_master_npn(): void
-    {
-        Npn::create([
-            'BOSnetszProductId' => 'SKU-SJ-1',
-            'szNickName' => 'SKU-SJ-1',
-            'BOSnetdecUom' => '20',
-            'SAPszUomId' => 'CRT',
-            'szStatus' => 'EXISTING',
-        ]);
-
-        Sanctum::actingAs($user = $this->userWithPermissions([
-            'sj_validation.view', 'sj_validation.create', 'sj_validation.validate',
-            'sj_validation.complete',
-        ]));
-        [, $itemId] = $this->completedValidationWithOpenReceiving($user);
-
-        $item = ReceivingItem::where('sj_validation_item_id', $itemId)->firstOrFail();
-        $this->assertEquals(100, (float) $item->actual_qty);
-        $this->assertEquals(20, (float) $item->conversion_factor);
-        $this->assertEquals(2000, (float) $item->qty_pcs);
-    }
-
-    /**
      * Pemegang `sj_validation.edit_completed` boleh mengoreksi selama Receiving
      * belum COMPLETED — DANReceivingItem wajib ikut tersinkron, karena sanalah
      * Opname Expired dan laporan Penerimaan membaca angkanya.

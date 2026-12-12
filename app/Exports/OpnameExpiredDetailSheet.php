@@ -41,14 +41,14 @@ class OpnameExpiredDetailSheet implements FromQuery, ShouldAutoSize, WithColumnF
             'Alias',
             'Detail SKU',
             'Minggu',
-            'Qty Sistem Awal (CRT/ZAK)',
-            'Qty Sistem Awal (PCS)',
-            'Koreksi Opname (CRT/ZAK)',
-            'Koreksi Opname (PCS)',
-            'Stok Final (CRT/ZAK)',
-            'Stok Final (PCS)',
-            'Stok Minggu Lalu (CRT/ZAK)',
-            'Stok Minggu Lalu (PCS)',
+            'Qty Sistem (CRT/ZAK)',
+            'Qty Sistem (PCS)',
+            'Koreksi (CRT/ZAK)',
+            'Koreksi (PCS)',
+            'Qty Stok (CRT/ZAK)',
+            'Qty Stok (PCS)',
+            'Qty Lalu (CRT/ZAK)',
+            'Qty Lalu (PCS)',
             'Expired Date Ini',
             'Expired Date Lalu',
             'Sisa Hari',
@@ -63,9 +63,8 @@ class OpnameExpiredDetailSheet implements FromQuery, ShouldAutoSize, WithColumnF
 
     public function map($wave): array
     {
-        // Stok Final = snapshot sistem + koreksi opname yang disetujui.
-        // Kolom mentah dan koreksi tetap diekspor supaya angka bisa
-        // direkonsiliasi lewat sheet ini (sheet "Stok Final" hanya ringkas).
+        // Qty stok = snapshot sistem + koreksi opname yang disetujui. Kolom
+        // mentah dan koreksi tetap diekspor supaya angka bisa direkonsiliasi.
         //
         // Nama Barang = nama bersih dari master NPN (prefix SKU dibuang),
         // New Name = kode sebelum "/" (nickname baru, mis. GKAOG5),

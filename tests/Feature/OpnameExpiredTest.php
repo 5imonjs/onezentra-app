@@ -542,11 +542,7 @@ class OpnameExpiredTest extends TestCase
         app(OpnameExpiredService::class)->generate();
 
         OpnameExpiredWave::where('kode_barang', 'B-EXP-01')->firstOrFail()
-            ->update([
-                'qty_koreksi_crt' => -200,
-                'qty_koreksi_pcs' => 0,
-                'validated_at' => '2026-09-10 08:00:00',
-            ]);
+            ->update(['qty_koreksi_crt' => -200, 'qty_koreksi_pcs' => 0]);
 
         $response = $this->get('/api/v1/opname-expired/export');
         $response->assertOk()->assertHeader(
@@ -560,7 +556,6 @@ class OpnameExpiredTest extends TestCase
         try {
             $spreadsheet = IOFactory::load($temp);
             $rows = $spreadsheet->getSheetByName('Detail SKU')->rangeToArray('A1:X2');
-            $final = $spreadsheet->getSheetByName('Stok Final')->rangeToArray('A1:O2');
         } finally {
             @unlink($temp);
         }
@@ -570,9 +565,9 @@ class OpnameExpiredTest extends TestCase
         $this->assertSame('Alias', $rows[0][4]);
         $this->assertSame('Detail SKU', $rows[0][5]);
         $this->assertSame('Minggu', $rows[0][6]);
-        $this->assertSame('Qty Sistem Awal (CRT/ZAK)', $rows[0][7]);
-        $this->assertSame('Koreksi Opname (CRT/ZAK)', $rows[0][9]);
-        $this->assertSame('Stok Final (CRT/ZAK)', $rows[0][11]);
+        $this->assertSame('Qty Sistem (CRT/ZAK)', $rows[0][7]);
+        $this->assertSame('Koreksi (CRT/ZAK)', $rows[0][9]);
+        $this->assertSame('Qty Stok (CRT/ZAK)', $rows[0][11]);
 
         $this->assertEquals(335, (float) $rows[1][7]);
         $this->assertEquals(100, (float) $rows[1][8]);
@@ -585,30 +580,6 @@ class OpnameExpiredTest extends TestCase
         $this->assertSame('-', $rows[1][3]);
         $this->assertSame('-', $rows[1][4]);
         $this->assertSame('Produk Export', $rows[1][5]);
-
-        // Sheet pertama adalah stok real yang dipakai user: hanya angka final.
-        $this->assertSame('Stok Final', $spreadsheet->getSheet(0)->getTitle());
-        $this->assertSame('Stok Final (CRT/ZAK)', $final[0][9]);
-        $this->assertSame('Stok Final (PCS)', $final[0][10]);
-        $this->assertEquals(135, (float) $final[1][9]);
-        $this->assertEquals(100, (float) $final[1][10]);
-        $this->assertSame('Ya', $final[1][11]);
-        $this->assertSame('10-09-2026', $final[1][12]);
-    }
-
-    public function test_generate_menghitung_pcs_dari_konversi_saat_qty_pcs_kosong(): void
-    {
-        // Baris VALIDASI_SJ lama bisa punya qty_pcs NULL tetapi konversi
-        // diketahui (mis. 1 CRT = 20 PCS). Monitoring tidak boleh
-        // menganggapnya 0 PCS.
-        $item = $this->receipt('B-KONV-1', 'Produk Konversi', 4, '2027-01-01', '2026-09-09');
-        $item->update(['qty_pcs' => null, 'conversion_factor' => 20]);
-
-        app(OpnameExpiredService::class)->generate();
-
-        $wave = OpnameExpiredWave::where('kode_barang', 'B-KONV-1')->firstOrFail();
-        $this->assertEquals(4, (float) $wave->qty_ini_crt);
-        $this->assertEquals(80, (float) $wave->qty_ini_pcs);
     }
 
     public function test_export_memisahkan_nama_bersih_dan_detail_sku(): void
@@ -730,12 +701,6 @@ class OpnameExpiredTest extends TestCase
         $this->assertCount(2, $detail, 'Header + 1 baris hasil pencarian saja.');
         $this->assertSame('B-CARI-1', $detail[1][1]);
         $this->assertSame('Minyak Goreng Premium 2L', $detail[1][2]);
-
-        // Sheet stok final ikut filter yang sama.
-        $final = $this->exportSheetRows($filteredContent, 'Stok Final');
-        $this->assertCount(2, $final);
-        $this->assertSame('B-CARI-1', $final[1][1]);
-        $this->assertSame('Minyak Goreng Premium 2L', $final[1][2]);
 
         $names = $this->exportSheetRows($filteredContent, 'Nama Barang');
         $this->assertCount(2, $names);
