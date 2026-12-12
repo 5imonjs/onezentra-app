@@ -1616,7 +1616,7 @@ class _VerifySheetState extends State<_VerifySheet> {
                             flex: 3,
                             child: _QtyStepper(
                               fieldKey: const Key('verify_qty_crt'),
-                              label: 'Qty Fisik (CRT)',
+                              label: 'Qty Fisik (CRT/ball)',
                               controller: _qtyCrt,
                               onChanged: (_) => setState(() {}),
                               onStep: (step) => _stepQty(_qtyCrt, step),
@@ -1627,7 +1627,7 @@ class _VerifySheetState extends State<_VerifySheet> {
                             flex: 2,
                             child: _QtyStepper(
                               fieldKey: const Key('verify_qty_pcs'),
-                              label: 'Qty PCS (lepas)',
+                              label: 'Qty (PCS)',
                               controller: _qtyPcs,
                               onChanged: (_) => setState(() {}),
                               onStep: (step) => _stepQty(_qtyPcs, step),
@@ -1637,8 +1637,7 @@ class _VerifySheetState extends State<_VerifySheet> {
                       ),
                       const SizedBox(height: 6),
                       Text(
-                        'CRT = karton utuh. PCS = keping lepas di luar karton. '
-                        'Total keping dihitung sistem dari CRT × konversi + PCS lepas.',
+                        'CRT/ball dan PCS diisi terpisah sesuai hasil hitungan fisik.',
                         style: GoogleFonts.roboto(
                           fontSize: 11,
                           color: colors.textMuted,
@@ -1774,7 +1773,7 @@ class _VerifySheetState extends State<_VerifySheet> {
               label: 'ACUAN',
               value:
                   '${_formatQty(item.expectedCrt)} CRT'
-                  '${item.expectedPcs != null ? ' · ${_formatQty(item.expectedPcs)} PCS lepas' : ''}',
+                  '${item.expectedPcs != null ? ' · ${_formatQty(item.expectedPcs)} PCS' : ''}',
               color: colors.textSecondary,
             ),
             _SheetMetric(
@@ -1908,7 +1907,7 @@ class _VerifySheetState extends State<_VerifySheet> {
                 label: 'ACUAN SISTEM',
                 value:
                     '${_formatQty(item.expectedCrt)} CRT'
-                    '${item.expectedPcs != null ? ' · ${_formatQty(item.expectedPcs)} PCS lepas' : ''}',
+                    '${item.expectedPcs != null ? ' · ${_formatQty(item.expectedPcs)} PCS' : ''}',
                 color: colors.foreground,
               ),
             ),

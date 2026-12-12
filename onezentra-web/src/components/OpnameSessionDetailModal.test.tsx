@@ -90,7 +90,7 @@ const renderModal = (items: SessionDetailItem[], opts: { status?: string; canApp
 
 const openCountingForm = () => {
   fireEvent.click(screen.getAllByRole('button', { name: 'Isi Hitungan' })[0]);
-  expect(screen.getByLabelText('Fisik CRT *')).toBeInTheDocument();
+  expect(screen.getByLabelText('Fisik CRT/ball *')).toBeInTheDocument();
 };
 
 afterEach(cleanup);
@@ -100,7 +100,7 @@ describe('SessionDetailModal — UI sesi opname sesuai praktik WMS', () => {
     renderModal([item(1), item(2, { verified_at: '2026-10-09T02:00:00Z', qty_fisik_crt: 49, expected_crt: '50' })]);
 
     // Form hitung tidak di-render untuk baris yang belum diidentifikasi.
-    expect(screen.queryByLabelText('Fisik CRT *')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Fisik CRT/ball *')).not.toBeInTheDocument();
     // Qty agregat wave tidak bocor sebagai "sistem" sebelum hitung.
     expect(screen.queryByText(/sistem 11 CRT/)).not.toBeInTheDocument();
     // Baris ringkas: CTA isi hitungan (tanpa scan) + scan label.
@@ -130,12 +130,12 @@ describe('SessionDetailModal — UI sesi opname sesuai praktik WMS', () => {
 
     // Identifikasi dua baris: form hanya terbuka untuk yang terakhir aktif.
     fireEvent.click(screen.getAllByRole('button', { name: 'Isi Hitungan' })[0]);
-    expect(screen.getByLabelText('Fisik CRT *')).toBeInTheDocument();
+    expect(screen.getByLabelText('Fisik CRT/ball *')).toBeInTheDocument();
 
     // Baris pertama dikembalikan ke antrean sementara baris kedua diidentifikasi.
     // (Tersisa satu tombol "Isi Hitungan" — baris aktif berganti CTA.)
     fireEvent.click(screen.getAllByRole('button', { name: 'Isi Hitungan' })[0]);
-    expect(screen.getAllByLabelText('Fisik CRT *')).toHaveLength(1);
+    expect(screen.getAllByLabelText('Fisik CRT/ball *')).toHaveLength(1);
     expect(screen.getAllByText(/Teridentifikasi/).length).toBeGreaterThan(1);
   });
 
@@ -161,7 +161,7 @@ describe('SessionDetailModal — UI sesi opname sesuai praktik WMS', () => {
     renderModal([item(1, { expected_crt: '11' })]);
     openCountingForm();
 
-    fireEvent.input(screen.getByLabelText('Fisik CRT *'), { target: { value: '11' } });
+    fireEvent.input(screen.getByLabelText('Fisik CRT/ball *'), { target: { value: '11' } });
     fireEvent.click(screen.getByRole('button', { name: 'Simpan Hitungan' }));
 
     // Langsung terkirim — frontend tidak lagi menuntut disposisi.
@@ -267,7 +267,7 @@ describe('SessionDetailModal — UI sesi opname sesuai praktik WMS', () => {
 
     fireEvent.click(screen.getAllByRole('button', { name: 'Edit Hitungan' })[0]);
 
-    expect(screen.getByLabelText('Fisik CRT *')).toHaveValue(48);
+    expect(screen.getByLabelText('Fisik CRT/ball *')).toHaveValue(48);
     expect(screen.getByLabelText('Kondisi')).toHaveValue('FISIK_BAGUS');
   });
 
@@ -297,7 +297,7 @@ describe('SessionDetailModal — UI sesi opname sesuai praktik WMS', () => {
     expect(screen.getByRole('button', { name: 'Mulai Sesi' })).toBeInTheDocument();
     // Belum ada CTA scan/manual dan tidak ada form hitung.
     expect(screen.queryByRole('button', { name: 'Scan label' })).not.toBeInTheDocument();
-    expect(screen.queryByLabelText('Fisik CRT *')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Fisik CRT/ball *')).not.toBeInTheDocument();
     // Panduan status + stepper alur (langkah berjalan = Mulai).
     expect(screen.getByText(/klik "Mulai Sesi" dulu/)).toBeInTheDocument();
     expect(screen.getByText('Hitung fisik')).toBeInTheDocument();

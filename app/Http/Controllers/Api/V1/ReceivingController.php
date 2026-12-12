@@ -449,8 +449,8 @@ class ReceivingController extends Controller
             $conversion = $npn?->pcConversion();
 
             if ($npn && $conversion !== null) {
+                // Konversi hanya kolom informasi; PCS tetap inputan fisik.
                 $attributes['conversion_factor'] = $conversion;
-                $attributes['qty_pcs'] = ((float) $attributes['actual_qty']) * $conversion;
             }
         }
 

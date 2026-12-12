@@ -752,9 +752,10 @@ class OpnameExpiredService
             // berikutnya). Menambahkannya lagi membuat koreksi terpakai dua
             // kali saat generate ulang — stok bisa tampil minus.
             $aggregates[$key]['qty_crt'] += (float) $item->actual_qty;
-            // Baris SJ/legacy lama bisa belum punya qty_pcs; pakai totalPcs()
-            // agar konversi CRT→PCS tetap dihitung, bukan dianggap 0.
-            $aggregates[$key]['qty_pcs'] += $item->totalPcs();
+            // PCS adalah inputan fisik tersendiri. Jangan memakai totalPcs()
+            // (fallback konversi CRT × faktor) — itu mengubah PCS menjadi
+            // angka ribuan yang bukan hasil hitungan petugas.
+            $aggregates[$key]['qty_pcs'] += (float) $item->qty_pcs;
 
             // Komposisi sumber untuk penanda visual (SJ murni / Import / Campuran).
             if ($item->source === ReceivingItem::SOURCE_VALIDASI) {
@@ -907,52 +908,12 @@ class OpnameExpiredService
     }
 
     /**
-     * Faktor konversi PCS per CRT/ball untuk satu baris sesi. Diambil dari
-     * kolom baris ledger (diisi saat Validasi SJ/import), lalu jatuh ke
-     * master NPN untuk baris warisan yang belum punya faktor tersimpan.
-     */
-    public function conversionFactorFor(?Batch $batch, ?OpnameExpiredWave $wave): ?float
-    {
-        $source = $batch ? $this->batchSourceItem($batch) : null;
-
-        if ($source?->conversion_factor !== null && (float) $source->conversion_factor > 0) {
-            return (float) $source->conversion_factor;
-        }
-
-        $kodeBarang = $source?->kode_barang ?: $wave?->kode_barang;
-        if (! is_string($kodeBarang) || trim($kodeBarang) === '') {
-            return null;
-        }
-
-        /** @var Npn|null $npn */
-        $npn = Npn::query()
-            ->where('BOSnetszProductId', $kodeBarang)
-            ->orWhere('SAPszProductId', $kodeBarang)
-            ->first();
-
-        return $npn?->pcConversion();
-    }
-
-    /**
-     * PCS lepas = keping di luar karton. Bila faktor konversi tersedia,
-     * total keping dikurangi bagian yang sudah berada di dalam karton.
-     */
-    public function loosePcs(float $crt, float $totalPcs, ?float $factor): float
-    {
-        if ($factor !== null && $factor > 0) {
-            return max(0.0, round($totalPcs - $crt * $factor, 2));
-        }
-
-        return $totalPcs;
-    }
-
-    /**
      * Penghitungan fisik satu batch oleh petugas lapangan: simpan hasil
-     * hitung + disposisi. Dua input fisik: `qty_fisik_crt` (karton/ball)
-     * dan `qty_fisik_pcs` (keping lepas di luar karton). Base praktik stock
-     * opname: PENGHITUNG TIDAK menulis koreksi — angka fisik hanya tercatat
-     * di item sesi; koreksi baru berlaku setelah approver independen
-     * menyetujui sesi (lihat applyApprovedCorrections).
+     * hitung + disposisi. Dua input fisik: `qty_fisik_crt` (CRT/ball) dan
+     * `qty_fisik_pcs` (PCS), masing-masing berdiri sendiri. Base praktik
+     * stock opname: PENGHITUNG TIDAK menulis koreksi — angka fisik hanya
+     * tercatat di item sesi; koreksi baru berlaku setelah approver
+     * independen menyetujui sesi (lihat applyApprovedCorrections).
      *
      * Baris warisan tanpa label diterbitkan susulan (satu-satunya titik
      * penerbitan selain import/SJ) agar tiap hasil hitung fisik menempel ke
@@ -1017,8 +978,6 @@ class OpnameExpiredService
      * Bekukan qty sistem saat sesi dimulai. Dipanggil sekali di /start;
      * sesudah ini `show()` dan `applyApprovedCorrections()` memakai snapshot,
      * bukan qty live yang bisa berubah karena Receiving baru.
-     *
-     * `qty_sistem_pcs` adalah PCS LEPAS (di luar karton), bukan total keping.
      */
     public function freezeSessionSnapshots(OpnameExpiredSession $session, bool $onlyMissing = false): int
     {
@@ -1071,7 +1030,7 @@ class OpnameExpiredService
      * Batasi total acuan satu wave ke stok efektifnya. Bila total batch
      * (ledger + koreksi lama) lebih besar dari stok wave, angka diskalakan
      * proporsional sehingga totalnya tepat sama dengan stok efektif — fisik
-     * 0 berarti stok habis (0), bukan minus. Elemen kedua adalah PCS lepas.
+     * 0 berarti stok habis (0), bukan minus.
      *
      * @param  array<int, array{0: float, 1: float|null}>  $expected
      * @return array<int, array{0: float, 1: float|null}>
@@ -1198,38 +1157,30 @@ class OpnameExpiredService
      * ditambah seluruh koreksi yang sudah disetujui; baris warisan memakai
      * qty wave efektif (termasuk koreksi yang sudah disetujui sebelumnya).
      *
-     * Elemen kedua adalah **PCS lepas** (keping di luar karton), bukan total
-     * keping. Total keping dibentuk kembali saat approval dari
-     * `CRT × faktor konversi + PCS lepas`.
-     *
      * @return array{0: float, 1: float|null}
      */
     public function resolveExpectedQuantities(OpnameExpiredSessionItem $item): array
     {
         $source = $item->batch ? $this->batchSourceItem($item->batch) : null;
-        $factor = $this->conversionFactorFor($item->batch, $item->wave);
 
         if ($source) {
             $adjustment = $this->approvedAdjustmentTotals($item->batch_id);
-            $basePcs = $source->totalPcsOrNull();
+            $basePcs = $source->qty_pcs;
             $expectedPcs = $basePcs !== null
-                ? $basePcs + $adjustment['pcs']
+                ? (float) $basePcs + $adjustment['pcs']
                 : ($adjustment['pcs'] !== 0.0 ? $adjustment['pcs'] : null);
-            $expectedCrt = (float) $source->actual_qty + $adjustment['crt'];
 
             return [
-                $expectedCrt,
-                $expectedPcs !== null ? $this->loosePcs($expectedCrt, $expectedPcs, $factor) : null,
+                (float) $source->actual_qty + $adjustment['crt'],
+                $expectedPcs,
             ];
         }
 
         $wave = $item->wave;
-        $expectedCrt = $wave ? $wave->effectiveCrt() : 0.0;
-        $expectedPcs = $wave ? $wave->effectivePcs() : null;
 
         return [
-            $expectedCrt,
-            $expectedPcs !== null ? $this->loosePcs($expectedCrt, $expectedPcs, $factor) : null,
+            $wave ? $wave->effectiveCrt() : 0.0,
+            $wave ? $wave->effectivePcs() : null,
         ];
     }
 
@@ -1375,11 +1326,8 @@ class OpnameExpiredService
      * - item warisan tanpa batch (wave tanpa baris ledger): selisih =
      *   fisik − qty wave minggu ini.
      *
-     * Dua angka fisik checker: CRT/ball dan PCS lepas (keping di luar
-     * karton). Bila faktor konversi tersedia, total keping =
-     * `CRT × faktor + PCS lepas`; tanpa faktor, PCS dipakai apa adanya.
-     * Kolom `expected_pcs`/`physical_pcs` di ledger menyimpan TOTAL keping
-     * agar selisih `qty_pcs = physical_pcs − expected_pcs` tetap berlaku.
+     * CRT/ball dan PCS adalah dua inputan fisik yang berdiri sendiri.
+     * Selisih PCS dihitung langsung `fisik − acuan`, tanpa pengali konversi.
      *
      * Setiap selisih juga ditulis ke `opname_expired_adjustments` (ledger
      * koreksi per batch) agar sesi berikutnya memakai qty yang sudah
@@ -1409,8 +1357,7 @@ class OpnameExpiredService
 
             foreach ($waveItems as $waveItem) {
                 $fisikCrt = (float) ($waveItem->qty_fisik_crt ?? 0);
-                $fisikPcsLoose = (float) ($waveItem->qty_fisik_pcs ?? 0);
-                $factor = $this->conversionFactorFor($waveItem->batch, $wave);
+                $fisikPcs = (float) ($waveItem->qty_fisik_pcs ?? 0);
 
                 $source = $waveItem->batch ? $this->batchSourceItem($waveItem->batch) : null;
 
@@ -1418,9 +1365,9 @@ class OpnameExpiredService
                     $expectedCrt = $waveItem->qty_sistem_crt !== null
                         ? (float) $waveItem->qty_sistem_crt
                         : (float) $source->actual_qty;
-                    $expectedLoose = $waveItem->qty_sistem_pcs !== null
+                    $expectedPcs = $waveItem->qty_sistem_pcs !== null
                         ? (float) $waveItem->qty_sistem_pcs
-                        : $this->loosePcs($expectedCrt, $source->totalPcs(), $factor);
+                        : (float) $source->qty_pcs;
                 } else {
                     // Wave tanpa baris ledger (warisan / carried murni):
                     // acuan pembandingnya snapshot sesi, atau qty wave efektif
@@ -1428,22 +1375,9 @@ class OpnameExpiredService
                     $expectedCrt = $waveItem->qty_sistem_crt !== null
                         ? (float) $waveItem->qty_sistem_crt
                         : $wave->effectiveCrt();
-                    $expectedLoose = $waveItem->qty_sistem_pcs !== null
+                    $expectedPcs = $waveItem->qty_sistem_pcs !== null
                         ? (float) $waveItem->qty_sistem_pcs
-                        : $this->loosePcs($expectedCrt, $wave->effectivePcs(), $factor);
-                }
-
-                // Dua input fisik: CRT/ball dan keping lepas di luar karton.
-                // Total keping dibentuk kembali dari keduanya supaya input PCS
-                // tidak menggantikan isi karton (dan sebaliknya).
-                if ($factor !== null && $factor > 0) {
-                    $physicalPcs = round($fisikCrt * $factor + $fisikPcsLoose, 2);
-                    $expectedPcs = round($expectedCrt * $factor + $expectedLoose, 2);
-                } else {
-                    // Tanpa faktor konversi tidak ada cara aman mengubah CRT
-                    // menjadi keping — pakai nilai PCS apa adanya.
-                    $physicalPcs = $fisikPcsLoose;
-                    $expectedPcs = $expectedLoose;
+                        : $wave->effectivePcs();
                 }
 
                 $adjustment = OpnameExpiredAdjustment::firstOrCreate(
@@ -1456,11 +1390,11 @@ class OpnameExpiredService
                         'batch_id' => $waveItem->batch_id,
                         'receiving_item_id' => $source?->id,
                         'qty_crt' => round($fisikCrt - $expectedCrt, 2),
-                        'qty_pcs' => round($physicalPcs - $expectedPcs, 2),
+                        'qty_pcs' => round($fisikPcs - $expectedPcs, 2),
                         'expected_crt' => $expectedCrt,
                         'expected_pcs' => $expectedPcs,
                         'physical_crt' => $fisikCrt,
-                        'physical_pcs' => $physicalPcs,
+                        'physical_pcs' => $fisikPcs,
                         'disposition' => $waveItem->disposition,
                         'notes' => $waveItem->notes,
                         'approved_by' => $approver->id,

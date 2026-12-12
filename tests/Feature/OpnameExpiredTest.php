@@ -482,8 +482,10 @@ class OpnameExpiredTest extends TestCase
         $this->assertDatabaseMissing('receiving_items', ['kode_barang' => 'B-ZERO']);
     }
 
-    public function test_manual_receipt_derives_pcs_from_npn_conversion(): void
+    public function test_manual_receipt_keeps_pcs_as_physical_input_not_derived_from_conversion(): void
     {
+        // PCS adalah inputan fisik tersendiri. Konversi NPN disimpan sebagai
+        // kolom informasi dan tidak pernah dilipatkan ke qty_pcs.
         Npn::create([
             'BOSnetszProductId' => 'B-DERIVE',
             'szNickName' => 'Produk Derivasi',
@@ -499,7 +501,8 @@ class OpnameExpiredTest extends TestCase
 
         $this->assertDatabaseHas('receiving_items', [
             'kode_barang' => 'B-DERIVE',
-            'qty_pcs' => 36,
+            'qty_pcs' => null,
+            'conversion_factor' => 12,
         ]);
     }
 
@@ -632,11 +635,11 @@ class OpnameExpiredTest extends TestCase
         $this->assertEquals(10, $wave->effectiveCrt());
     }
 
-    public function test_generate_menghitung_pcs_dari_konversi_saat_qty_pcs_kosong(): void
+    public function test_generate_tidak_menghitung_pcs_dari_konversi_saat_qty_pcs_kosong(): void
     {
-        // Baris VALIDASI_SJ lama bisa punya qty_pcs NULL tetapi konversi
-        // diketahui (mis. 1 CRT = 20 PCS). Monitoring tidak boleh
-        // menganggapnya 0 PCS.
+        // Baris dengan qty_pcs NULL tetap 0 PCS di monitoring. Konversi
+        // adalah kolom informasi; melipatnya ke PCS menghasilkan angka
+        // ribuan yang bukan hitungan petugas.
         $item = $this->receipt('B-KONV-1', 'Produk Konversi', 4, '2027-01-01', '2026-09-09');
         $item->update(['qty_pcs' => null, 'conversion_factor' => 20]);
 
@@ -644,7 +647,7 @@ class OpnameExpiredTest extends TestCase
 
         $wave = OpnameExpiredWave::where('kode_barang', 'B-KONV-1')->firstOrFail();
         $this->assertEquals(4, (float) $wave->qty_ini_crt);
-        $this->assertEquals(80, (float) $wave->qty_ini_pcs);
+        $this->assertEquals(0, (float) $wave->qty_ini_pcs);
     }
 
     public function test_export_memisahkan_nama_bersih_dan_detail_sku(): void
@@ -1072,7 +1075,7 @@ class OpnameExpiredTest extends TestCase
         $item = ReceivingItem::where('kode_barang', 'B-FB-01')->first();
 
         $this->assertNotNull($item);
-        $this->assertEquals(30, $item->qty_pcs);
+        $this->assertNull($item->qty_pcs, 'PCS tidak diturunkan dari konversi; tetap inputan.');
         $this->assertEquals(15, $item->conversion_factor);
         $this->assertSame('CRT', $item->satuan);
     }

@@ -1095,7 +1095,8 @@ class SjValidationController extends Controller
             'nama_barang' => $extra->nama_barang,
             'expected_qty' => $extra->qty,
             'actual_qty' => $extra->qty,
-            'qty_pcs' => $extraConversion !== null ? (float) $extra->qty * $extraConversion : null,
+            // PCS diisi dari hitungan fisik, bukan turunan konversi.
+            'qty_pcs' => null,
             'conversion_factor' => $extraConversion,
             'satuan' => $extra->satuan,
             'condition' => $extra->condition ?? 'FISIK_BAGUS',
@@ -1398,10 +1399,8 @@ class SjValidationController extends Controller
 
         $validationItems = $sjValidation->items()->get();
 
-        // Snapshot konversi CRT→PCS sekali per kode: tanpa ini baris
-        // VALIDASI_SJ masuk ledger dengan qty_pcs NULL dan monitoring
-        // kedaluwarsa menampilkan PCS kosong padahal master NPN tahu
-        // konversinya (mis. 1 ZAK = 20 PCS).
+        // Konversi disimpan sebagai KOLOM INFORMASI tersendiri. PCS tetap
+        // berasal dari inputan fisik, bukan perkalian CRT × konversi.
         $conversions = $validationItems
             ->pluck('kode_barang')
             ->filter()
@@ -1439,7 +1438,7 @@ class SjValidationController extends Controller
                 'nama_barang' => $svItem->nama_barang,
                 'expected_qty' => $svItem->expected_qty,
                 'actual_qty' => $svItem->actual_qty,
-                'qty_pcs' => $conversion !== null ? (float) $svItem->actual_qty * $conversion : null,
+                'qty_pcs' => null,
                 'conversion_factor' => $conversion,
                 'satuan' => $svItem->satuan,
                 'condition' => $svItem->condition ?? 'FISIK_BAGUS',

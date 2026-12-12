@@ -857,29 +857,23 @@ class OpnameExpiredSessionController extends Controller
         $adjustmentCrt = (float) ($adjustment->crt ?? 0);
         $adjustmentPcs = (float) ($adjustment->pcs ?? 0);
 
-        $opnameService = app(OpnameExpiredService::class);
-        $factor = $opnameService->conversionFactorFor($item->batch, $item->wave);
         $expectedCrt = $item->qty_sistem_crt !== null
             ? (float) $item->qty_sistem_crt
             : ($source ? (float) $source->actual_qty + $adjustmentCrt : null);
-        // `expected_pcs` = keping LEPAS di luar karton, bukan total keping.
         $expectedPcs = $item->qty_sistem_pcs !== null
             ? (float) $item->qty_sistem_pcs
-            : ($source
-                ? $opnameService->loosePcs(
-                    (float) $source->actual_qty + $adjustmentCrt,
-                    $source->qty_pcs !== null ? (float) $source->qty_pcs + $adjustmentPcs : $adjustmentPcs,
-                    $factor,
-                )
-                : null);
-        $expectedTotalPcs = $expectedPcs !== null && $factor !== null && $factor > 0
-            ? round((float) ($expectedCrt ?? 0) * $factor + $expectedPcs, 2)
-            : $expectedPcs;
+            : ($source && $source->qty_pcs !== null
+                ? (float) $source->qty_pcs + $adjustmentPcs
+                : ($adjustmentPcs !== 0.0 ? $adjustmentPcs : null));
 
         return array_merge($item->toArray(), [
             'expected_crt' => $expectedCrt,
             'expected_pcs' => $expectedPcs,
-            'expected_total_pcs' => $expectedTotalPcs,
+            // Konversi adalah kolom informasi tersendiri. Tidak pernah
+            // dipakai untuk mengubah nilai PCS hasil hitungan fisik.
+            'conversion_factor' => $source?->conversion_factor !== null
+                ? (float) $source->conversion_factor
+                : null,
             'snapshot_frozen' => $item->qty_sistem_crt !== null,
             'tanggal_penerimaan' => $tanggalTerima,
             // Kolom eksplisit untuk export: jangan biarkan user menebak

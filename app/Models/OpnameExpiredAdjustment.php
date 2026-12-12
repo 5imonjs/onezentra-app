@@ -11,9 +11,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * Append-only: nilai qty adalah delta fisik - qty sistem saat sesi dimulai.
  * Qty acuan sesi berikutnya = qty ledger asli + total delta batch ini.
  *
- * `expected_pcs`/`physical_pcs` menyimpan TOTAL keping (CRT × faktor + PCS
- * lepas), sedangkan `opname_expired_session_items.qty_sistem_pcs` dan
- * `qty_fisik_pcs` menyimpan keping LEPAS saja.
+ * `qty_pcs` = `physical_pcs − expected_pcs`, keduanya angka PCS fisik/inputan.
+ * Faktor konversi hanya informasi dan tidak dilipatkan ke PCS.
  */
 class OpnameExpiredAdjustment extends Model
 {

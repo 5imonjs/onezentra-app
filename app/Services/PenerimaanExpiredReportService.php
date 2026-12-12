@@ -214,8 +214,7 @@ class PenerimaanExpiredReportService
             ->selectRaw(
                 'COUNT(*) as c,
                  COALESCE(SUM(receiving_items.actual_qty), 0) as qty_dus,
-                 COALESCE(SUM(COALESCE(receiving_items.qty_pcs,
-                     receiving_items.actual_qty * receiving_items.conversion_factor)), 0) as qty_pcs,
+                 COALESCE(SUM(receiving_items.qty_pcs), 0) as qty_pcs,
                  COUNT(DISTINCT sup.cluster) as cluster_count,
                  SUM(CASE WHEN receiving_items.expired_date IS NULL THEN 1 ELSE 0 END) as tanpa_expired,
                  SUM(CASE WHEN receiving_items.expired_date < ? THEN 1 ELSE 0 END) as expired,
@@ -283,7 +282,7 @@ class PenerimaanExpiredReportService
             'kode_barang' => $item->kode_barang,
             'nama_barang' => $item->nama_barang ?: $item->kode_barang,
             'qty_dus_ball' => (float) $item->actual_qty,
-            'qty_pcs' => $item->totalPcs(),
+            'qty_pcs' => (float) $item->qty_pcs,
             'satuan' => $item->satuan ?: '-',
             'tanggal_expired' => $expired?->toDateString(),
             'tanggal_penerimaan' => $tanggalMasuk?->toDateString(),

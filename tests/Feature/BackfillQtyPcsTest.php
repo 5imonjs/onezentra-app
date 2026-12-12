@@ -9,8 +9,9 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
 /**
- * Backfill qty PCS untuk baris lama yang lahir sebelum snapshot konversi
- * CRT→PCS ditambahkan (terutama VALIDASI_SJ).
+ * Command backfill PCS sudah deprecated — PCS adalah inputan fisik, bukan
+ * hasil CRT × konversi. Test ini menjaga agar command itu tidak menulis
+ * apa pun lagi.
  */
 class BackfillQtyPcsTest extends TestCase
 {
@@ -70,43 +71,28 @@ class BackfillQtyPcsTest extends TestCase
         ]);
     }
 
-    public function test_dry_run_tidak_menulis_apa_pun(): void
+    public function test_command_deprecated_tidak_menulis_apa_pun(): void
     {
+        // Command ini deprecated: PCS adalah inputan fisik. Menulis
+        // CRT × konversi ke qty_pcs membuat angka PCS membengkak ribuan.
         $this->npn('B-KONV');
         $ledger = $this->ledger('B-KONV', 5);
         $wave = $this->wave('B-KONV', 10, 0);
 
-        $this->artisan('opname:backfill-qty-pcs', ['--dry-run' => true])
-            ->expectsOutputToContain('DRY RUN')
+        $this->artisan('opname:backfill-qty-pcs')
+            ->expectsOutputToContain('deprecated')
             ->assertExitCode(0);
 
         $this->assertNull($ledger->fresh()->qty_pcs);
+        $this->assertNull($ledger->fresh()->conversion_factor);
         $this->assertEquals(0, (float) $wave->fresh()->qty_ini_pcs);
-    }
-
-    public function test_mengisi_ledger_dan_wave_dari_konversi_npn(): void
-    {
-        $this->npn('B-KONV', '20');
-        $ledger = $this->ledger('B-KONV', 5);
-        $wave = $this->wave('B-KONV', 10, 0, 4, 0);
-
-        $this->artisan('opname:backfill-qty-pcs')->assertExitCode(0);
-
-        $ledger->refresh();
-        $this->assertEquals(100, (float) $ledger->qty_pcs);
-        $this->assertEquals(20, (float) $ledger->conversion_factor);
-
-        $wave->refresh();
-        // Snapshot minggu ini dan minggu lalu sama-sama ditambal.
-        $this->assertEquals(200, (float) $wave->qty_ini_pcs);
-        $this->assertEquals(80, (float) $wave->qty_lalu_pcs);
     }
 
     public function test_tanpa_konversi_dan_pcs_yang_sudah_ada_tidak_ditimpa(): void
     {
         $this->npn('B-ADA', '20');
         $sudahAda = $this->ledger('B-ADA', 5);
-        $sudahAda->update(['qty_pcs' => 7]); // potongan PCS lepas / hitung fisik
+        $sudahAda->update(['qty_pcs' => 7]); // hitungan fisik petugas
 
         $waveSudahAda = $this->wave('B-ADA', 3, 5);
         $tanpaKonversi = $this->ledger('B-TANPA', 3);
