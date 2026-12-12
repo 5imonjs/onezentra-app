@@ -372,8 +372,7 @@ class DashboardController extends Controller
                     ->selectRaw(
                         "COALESCE(SUM(CASE WHEN status_ini = 'KRITIS' THEN 1 ELSE 0 END), 0) as kritis_rows, "
                         ."COALESCE(SUM(CASE WHEN status_ini = 'EXPIRED' THEN 1 ELSE 0 END), 0) as expired_rows, "
-                        .'COALESCE(SUM(COALESCE(qty_ini_pcs, 0) + COALESCE(qty_koreksi_pcs, 0)), 0) as pcs, '
-                        .'COALESCE(SUM(COALESCE(qty_ini_crt, 0) + COALESCE(qty_koreksi_crt, 0)), 0) as crt'
+                        .'COALESCE(SUM(qty_ini_pcs), 0) as pcs, COALESCE(SUM(qty_ini_crt), 0) as crt'
                     )
                     ->first();
                 $opnameAtRisk = [

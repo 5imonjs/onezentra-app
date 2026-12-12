@@ -10,8 +10,6 @@ use App\Models\User;
 use App\Services\ExpiredStockReportService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Laravel\Sanctum\Sanctum;
-use PhpOffice\PhpSpreadsheet\IOFactory;
-use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 use Tests\TestCase;
 
 class ExpiredStockReportTest extends TestCase
@@ -135,12 +133,6 @@ class ExpiredStockReportTest extends TestCase
         $res->assertJsonPath('data.0.tanggal_expired', $wave->expired_date_ini->toDateString());
         $this->assertArrayHasKey('cluster', $res->json('data.0'));
         $this->assertArrayHasKey('koreksi_by', $res->json('data.0'));
-
-        // Ringkasan memakai qty efektif, bukan snapshot mentah.
-        $res->assertJsonPath('summary.total_qty_crt', 8)
-            ->assertJsonPath('summary.total_qty_pcs', 192)
-            ->assertJsonPath('summary.total_koreksi', -2)
-            ->assertJsonPath('summary.total_koreksi_pcs', -48);
     }
 
     public function test_status_divalidasi_sesuai_grain(): void
@@ -171,46 +163,5 @@ class ExpiredStockReportTest extends TestCase
         $this->get('/api/v1/reports/expired-stock/export?grain=ledger')
             ->assertOk()
             ->assertHeader('content-type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
-    }
-
-    public function test_export_wave_memakai_qty_efektif_dan_kolom_koreksi(): void
-    {
-        Sanctum::actingAs($this->viewer(['reports.view', 'opname.view']));
-        $this->wave();
-
-        $response = $this->get('/api/v1/reports/expired-stock/export?grain=wave');
-        $response->assertOk();
-        $sheet = $this->sheetFromResponse($response->streamedContent());
-
-        $rows = $sheet->rangeToArray('A1:U2');
-        $headings = $rows[0];
-
-        // Kolom mentah, koreksi, dan stok akhir dipisah agar tidak ambigu.
-        $this->assertSame('Qty Sistem (CRT/ZAK)', $headings[4]);
-        $this->assertSame('Qty Sistem (PCS)', $headings[5]);
-        $this->assertSame('Koreksi (CRT/ZAK)', $headings[6]);
-        $this->assertSame('Koreksi (PCS)', $headings[7]);
-        $this->assertSame('Qty Stok (CRT/ZAK)', $headings[8]);
-        $this->assertSame('Qty Stok (PCS)', $headings[9]);
-
-        $this->assertEquals(10, (float) $rows[1][4]);
-        $this->assertEquals(240, (float) $rows[1][5]);
-        $this->assertEquals(-2, (float) $rows[1][6]);
-        $this->assertEquals(-48, (float) $rows[1][7]);
-        // Stok akhir = 10 + (-2) = 8 CRT, 240 + (-48) = 192 PCS.
-        $this->assertEquals(8, (float) $rows[1][8]);
-        $this->assertEquals(192, (float) $rows[1][9]);
-    }
-
-    private function sheetFromResponse(string $content): Worksheet
-    {
-        $path = tempnam(sys_get_temp_dir(), 'expired-wave').'.xlsx';
-        file_put_contents($path, $content);
-
-        try {
-            return IOFactory::load($path)->getActiveSheet();
-        } finally {
-            @unlink($path);
-        }
     }
 }

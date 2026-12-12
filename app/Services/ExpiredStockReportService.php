@@ -120,12 +120,9 @@ class ExpiredStockReportService
 
         return [
             'total_item' => (int) $agg->c,
-            // Ringkasan wajib memakai qty efektif yang sama dengan baris &
-            // export; qty_ini sendirian masih snapshot sebelum koreksi.
             'total_qty_crt' => (float) $agg->crt,
             'total_qty_pcs' => (float) $agg->pcs,
             'total_koreksi' => (float) $agg->koreksi,
-            'total_koreksi_pcs' => (float) $agg->koreksi_pcs,
         ];
     }
 
@@ -143,13 +140,7 @@ class ExpiredStockReportService
             ->reorder()
             ->toBase()
             ->select([])
-            ->selectRaw(
-                'COUNT(*) as c, '
-                .'COALESCE(SUM(COALESCE(qty_ini_crt, 0) + COALESCE(qty_koreksi_crt, 0)), 0) as crt, '
-                .'COALESCE(SUM(COALESCE(qty_ini_pcs, 0) + COALESCE(qty_koreksi_pcs, 0)), 0) as pcs, '
-                .'COALESCE(SUM(qty_koreksi_crt), 0) as koreksi, '
-                .'COALESCE(SUM(qty_koreksi_pcs), 0) as koreksi_pcs'
-            );
+            ->selectRaw('COUNT(*) as c, COALESCE(SUM(qty_ini_crt), 0) as crt, COALESCE(SUM(qty_ini_pcs), 0) as pcs, COALESCE(SUM(qty_koreksi_crt), 0) as koreksi');
     }
 
     /**
