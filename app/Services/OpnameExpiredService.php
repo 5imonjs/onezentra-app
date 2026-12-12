@@ -744,7 +744,9 @@ class OpnameExpiredService
             }
 
             $aggregates[$key]['qty_crt'] += (float) $item->actual_qty + (float) ($item->approved_adjustment_crt ?? 0);
-            $aggregates[$key]['qty_pcs'] += (float) ($item->qty_pcs ?? 0) + (float) ($item->approved_adjustment_pcs ?? 0);
+            // Baris SJ/legacy lama bisa belum punya qty_pcs; pakai totalPcs()
+            // agar konversi CRT→PCS tetap dihitung, bukan dianggap 0.
+            $aggregates[$key]['qty_pcs'] += $item->totalPcs() + (float) ($item->approved_adjustment_pcs ?? 0);
 
             // Komposisi sumber untuk penanda visual (SJ murni / Import / Campuran).
             if ($item->source === ReceivingItem::SOURCE_VALIDASI) {
@@ -1062,8 +1064,9 @@ class OpnameExpiredService
 
         if ($source) {
             $adjustment = $this->approvedAdjustmentTotals($item->batch_id);
-            $expectedPcs = $source->qty_pcs !== null
-                ? (float) $source->qty_pcs + $adjustment['pcs']
+            $basePcs = $source->totalPcsOrNull();
+            $expectedPcs = $basePcs !== null
+                ? $basePcs + $adjustment['pcs']
                 : ($adjustment['pcs'] !== 0.0 ? $adjustment['pcs'] : null);
 
             return [
@@ -1260,7 +1263,7 @@ class OpnameExpiredService
                         : (float) $source->actual_qty;
                     $expectedPcs = $waveItem->qty_sistem_pcs !== null
                         ? (float) $waveItem->qty_sistem_pcs
-                        : (float) ($source->qty_pcs ?? 0);
+                        : $source->totalPcs();
                 } else {
                     // Wave tanpa baris ledger (warisan / carried murni):
                     // acuan pembandingnya snapshot sesi, atau qty wave efektif

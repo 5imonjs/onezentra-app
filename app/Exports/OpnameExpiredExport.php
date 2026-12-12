@@ -9,14 +9,16 @@ use Maatwebsite\Excel\Concerns\Export;
 use Maatwebsite\Excel\Concerns\WithMultipleSheets;
 
 /**
- * Export monitoring kedaluwarsa dalam dua tabel terpisah:
+ * Export monitoring kedaluwarsa dalam tiga tabel terpisah:
  *
+ * - Sheet "Stok Final": tabel stok real (sistem + koreksi opname checker).
+ *   Hanya kolom ini yang dipakai untuk membaca stok akhir.
+ * - Sheet "Detail SKU": data monitoring lengkap untuk audit — qty sistem
+ *   awal, koreksi, stok final, qty minggu lalu, dan detail mentah master.
  * - Sheet "Nama Barang": satu baris per kode barang + nama bersih.
- * - Sheet "Detail SKU": data monitoring lengkap, nama bersih, dan detail
- *   mentah master tetap disimpan untuk audit.
  *
- * Pemisahan ini mencegah kolom nama barang tercampur antara nama produk
- * dan string detail "SKU/NAMA" warisan import.
+ * Pemisahan ini mencegah user salah membaca kolom qty mentah sebagai stok
+ * akhir, dan mencegah kolom nama tercampur string detail "SKU/NAMA".
  */
 class OpnameExpiredExport implements Export, WithMultipleSheets
 {
@@ -46,8 +48,9 @@ class OpnameExpiredExport implements Export, WithMultipleSheets
             ->all();
 
         return [
+            new OpnameExpiredFinalStockSheet(clone $this->query, $resolver),
+            new OpnameExpiredDetailSheet(clone $this->query, $resolver),
             new OpnameExpiredNameSheet($names),
-            new OpnameExpiredDetailSheet($this->query, $resolver),
         ];
     }
 }

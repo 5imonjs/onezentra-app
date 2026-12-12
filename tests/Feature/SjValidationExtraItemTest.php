@@ -499,10 +499,20 @@ class SjValidationExtraItemTest extends TestCase
         $validation = $this->inProgressValidation($planner, $rk);
         $extra = $this->buatCatatanLuar($recorder, $validation);
 
+        Npn::create([
+            'BOSnetszProductId' => 'SKU-LUAR-1',
+            'szNickName' => 'SKU-LUAR-1',
+            'BOSnetdecUom' => '15',
+            'SAPszUomId' => 'CRT',
+            'szStatus' => 'EXISTING',
+        ]);
+
         $this->postJson("/api/v1/sj-validations/{$validation->id}/extra-items/{$extra->id}/approve", [])->assertOk();
 
         $item = ReceivingItem::where('sj_validation_extra_item_id', $extra->id)->firstOrFail();
         $this->assertEquals(2, (float) $item->actual_qty);
+        $this->assertEquals(30, (float) $item->qty_pcs);
+        $this->assertEquals(15, (float) $item->conversion_factor);
         $this->assertSame('CRT', $item->satuan);
         $this->assertSame('SKU-LUAR-1', $item->kode_barang);
 

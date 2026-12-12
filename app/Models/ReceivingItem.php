@@ -205,7 +205,7 @@ class ReceivingItem extends Model
      * ReceivingItemController::groups(); dipindah ke sini supaya laporan dan
      * form import/enrich tidak lagi punya hitungan PCS yang berbeda.
      */
-    public function totalPcs(): float
+    public function totalPcsOrNull(): ?float
     {
         if ($this->qty_pcs !== null) {
             return (float) $this->qty_pcs;
@@ -215,7 +215,12 @@ class ReceivingItem extends Model
             return (float) $this->actual_qty * (float) $this->conversion_factor;
         }
 
-        return 0.0;
+        return null;
+    }
+
+    public function totalPcs(): float
+    {
+        return $this->totalPcsOrNull() ?? 0.0;
     }
 
     public function opnameAdjustments(): HasMany
