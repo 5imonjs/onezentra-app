@@ -138,6 +138,10 @@ const fmtDate = formatDateId;
 
 const fnum = (v: number) => v.toLocaleString('id-ID');
 
+/** Stok efektif = qty sistem + koreksi opname checker, minimal 0 (habis). */
+const efektifQty = (ini: unknown, kor: unknown): number => Math.max(0, num(ini) + num(kor));
+const nonNeg = (v: unknown): number => Math.max(0, num(v));
+
 /**
  * Sumber material harusnya supplier/principal. Data lama kadang mengisi
  * kolom ini dengan nama depo yang sama seperti kolom Depo — itu bukan sumber
@@ -156,8 +160,8 @@ function sumberMaterialLabel(wave: Wave): string {
 
 /** Qty CRT/PCS konsisten di kartu ringkasan dan tabel perbandingan. */
 function qtyPairLabel(crt: number, pcs: number): string {
-  const c = num(crt);
-  const p = num(pcs);
+  const c = Math.max(0, num(crt));
+  const p = Math.max(0, num(pcs));
 
   if (c === 0 && p === 0) {
     return '—';
@@ -190,8 +194,8 @@ const WaveRow = memo(function WaveRow({ w, selected, canDelete, deleting, maxHar
   onToggle: (id: number) => void;
 }) {
   const meta = STATUS_META[w.status_ini] || STATUS_META.AMAN;
-  const efektifCrt = num(w.qty_ini_crt) + num(w.qty_koreksi_crt);
-  const efektifPcs = num(w.qty_ini_pcs) + num(w.qty_koreksi_pcs);
+  const efektifCrt = efektifQty(w.qty_ini_crt, w.qty_koreksi_crt);
+  const efektifPcs = efektifQty(w.qty_ini_pcs, w.qty_koreksi_pcs);
   const stokHabis = efektifCrt === 0 && efektifPcs === 0;
   return (
     <tr className={stokHabis ? 'hover:bg-overlay-70 transition-colors bg-muted/25' : 'hover:bg-overlay-70 transition-colors'}>
@@ -224,13 +228,13 @@ const WaveRow = memo(function WaveRow({ w, selected, canDelete, deleting, maxHar
       <td className="px-5 py-3 whitespace-nowrap text-sm text-foreground">{w.principal_1 || '-'}</td>
       <td className="px-5 py-3 whitespace-nowrap text-sm text-foreground">{w.principal_2 || '-'}</td>
       <td className="px-5 py-3 text-right whitespace-nowrap">
-        <span className={`text-sm font-semibold tabular-nums ${stokHabis ? 'text-slate-400' : 'text-emerald-700'}`}>{fnum(num(w.qty_ini_crt) + num(w.qty_koreksi_crt))}</span>
+        <span className={`text-sm font-semibold tabular-nums ${stokHabis ? 'text-slate-400' : 'text-emerald-700'}`}>{fnum(efektifCrt)}</span>
       </td>
       <td className="px-5 py-3 text-right whitespace-nowrap">
         <span className={`text-sm tabular-nums ${stokHabis ? 'text-slate-400' : 'text-emerald-700'}`}>
           {w.composite_unit
-            ? `${fnum(num(w.qty_ini_pcs) + num(w.qty_koreksi_pcs))} ${w.composite_unit}`
-            : fnum(num(w.qty_ini_pcs) + num(w.qty_koreksi_pcs))}
+            ? `${fnum(efektifPcs)} ${w.composite_unit}`
+            : fnum(efektifPcs)}
         </span>
       </td>
       <td className="px-5 py-3 whitespace-nowrap text-sm text-foreground">{w.tanggal_penerimaan ? fmtDate(w.tanggal_penerimaan) : '-'}</td>
@@ -1252,11 +1256,11 @@ export default function OpnameExpiredPage() {
           <div className="flex flex-wrap items-center gap-3 px-5 py-2 border-b border-border bg-popover/40 text-xs">
             <span className="inline-flex items-center gap-1.5 font-bold text-red-600">
               <span className="h-2 w-2 rounded-full bg-red-500" />
-              {waves.filter((w) => num(w.qty_ini_crt) + num(w.qty_koreksi_crt) === 0 && num(w.qty_ini_pcs) + num(w.qty_koreksi_pcs) === 0).length} stok habis
+              {waves.filter((w) => efektifQty(w.qty_ini_crt, w.qty_koreksi_crt) === 0 && efektifQty(w.qty_ini_pcs, w.qty_koreksi_pcs) === 0).length} stok habis
             </span>
             <span className="inline-flex items-center gap-1.5 font-bold text-emerald-600">
               <span className="h-2 w-2 rounded-full bg-emerald-500" />
-              {waves.filter((w) => num(w.qty_ini_crt) + num(w.qty_koreksi_crt) !== 0 || num(w.qty_ini_pcs) + num(w.qty_koreksi_pcs) !== 0).length} masih ada stok
+              {waves.filter((w) => efektifQty(w.qty_ini_crt, w.qty_koreksi_crt) !== 0 || efektifQty(w.qty_ini_pcs, w.qty_koreksi_pcs) !== 0).length} masih ada stok
             </span>
             <span className="ml-auto text-muted-foreground">Angka Qty = stok efektif setelah koreksi</span>
           </div>
@@ -1538,8 +1542,8 @@ export default function OpnameExpiredPage() {
                           <svg className="h-3.5 w-3.5 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5"><path strokeLinecap="round" strokeLinejoin="round" d="M15 10.5a3 3 0 11-6 0 3 3 0 016 0z" /><path strokeLinecap="round" strokeLinejoin="round" d="M19.5 10.5c0 7.142-7.5 11.25-7.5 11.25S4.5 17.642 4.5 10.5a7.5 7.5 0 1115 0z" /></svg>
                           {w.nama_depo || w.kode_depo || '-'}
                         </span>
-                        <span className="tabular-nums text-foreground"><span className="text-slate-400">Qty CRT:</span> <span className="font-semibold">{fnum(num(w.qty_ini_crt) + num(w.qty_koreksi_crt))}</span></span>
-                        <span className="tabular-nums text-foreground"><span className="text-slate-400">Qty PCS:</span> <span className="font-semibold">{fnum(num(w.qty_ini_pcs) + num(w.qty_koreksi_pcs))}</span></span>
+                        <span className="tabular-nums text-foreground"><span className="text-slate-400">Qty CRT:</span> <span className="font-semibold">{fnum(efektifQty(w.qty_ini_crt, w.qty_koreksi_crt))}</span></span>
+                        <span className="tabular-nums text-foreground"><span className="text-slate-400">Qty PCS:</span> <span className="font-semibold">{fnum(efektifQty(w.qty_ini_pcs, w.qty_koreksi_pcs))}</span></span>
                         {sourceBadge(w.source_mix)}
                         <span className="tabular-nums text-foreground"><span className="text-slate-400">Principal 1:</span> <span className="font-semibold">{w.principal_1 || '-'}</span></span>
                         <span className="tabular-nums text-foreground"><span className="text-slate-400">Principal 2:</span> <span className="font-semibold">{w.principal_2 || '-'}</span></span>
@@ -1651,12 +1655,12 @@ export default function OpnameExpiredPage() {
                     <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Qty Minggu Ini</p>
                     <p className="text-lg font-bold text-foreground tabular-nums mt-1">
                       {current.composite_unit
-                        ? `${fnum(num(current.qty_ini_pcs))} ${current.composite_unit}`
-                        : `${fnum(num(current.qty_ini_crt))} CRT`}
+                        ? `${fnum(nonNeg(current.qty_ini_pcs))} ${current.composite_unit}`
+                        : `${fnum(nonNeg(current.qty_ini_crt))} CRT`}
                     </p>
                     {!current.composite_unit && (
                       <p className="text-xs text-muted-foreground tabular-nums">
-                        {num(current.qty_ini_pcs) > 0 ? `${fnum(num(current.qty_ini_pcs))} PCS` : 'PCS: —'}
+                        {nonNeg(current.qty_ini_pcs) > 0 ? `${fnum(nonNeg(current.qty_ini_pcs))} PCS` : 'PCS: —'}
                       </p>
                     )}
                     {num(current.qty_koreksi_crt) !== 0 && (
