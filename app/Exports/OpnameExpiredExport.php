@@ -29,8 +29,12 @@ class OpnameExpiredExport implements FromQuery, ShouldAutoSize, WithColumnFormat
             'Kode Barang',
             'Nama Barang',
             'Minggu',
-            'Qty Ini (CRT/ZAK)',
-            'Qty Ini (PCS)',
+            'Qty Sistem (CRT/ZAK)',
+            'Qty Sistem (PCS)',
+            'Koreksi (CRT/ZAK)',
+            'Koreksi (PCS)',
+            'Qty Stok (CRT/ZAK)',
+            'Qty Stok (PCS)',
             'Qty Lalu (CRT/ZAK)',
             'Qty Lalu (PCS)',
             'Expired Date Ini',
@@ -47,6 +51,10 @@ class OpnameExpiredExport implements FromQuery, ShouldAutoSize, WithColumnFormat
 
     public function map($wave): array
     {
+        // Qty stok = snapshot sistem + koreksi opname yang disetujui. Kolom
+        // mentah dan koreksi tetap diekspor supaya angka bisa direkonsiliasi;
+        // tanpa kolom koreksi, file Excel terlihat berbeda dari layar
+        // Monitoring (yang sudah memakai qty efektif).
         return [
             $wave->kode_depo,
             $wave->kode_barang,
@@ -54,6 +62,10 @@ class OpnameExpiredExport implements FromQuery, ShouldAutoSize, WithColumnFormat
             $wave->week_start,
             $wave->qty_ini_crt,
             $wave->qty_ini_pcs,
+            $wave->qty_koreksi_crt,
+            $wave->qty_koreksi_pcs,
+            $wave->effectiveCrt(),
+            $wave->effectivePcs(),
             $wave->qty_lalu_crt,
             $wave->qty_lalu_pcs,
             $wave->expired_date_ini?->format('d-m-Y'),

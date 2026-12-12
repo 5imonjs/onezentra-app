@@ -32,6 +32,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Mail;
 use Laravel\Sanctum\Sanctum;
+use PhpOffice\PhpSpreadsheet\IOFactory;
 use PhpOffice\PhpSpreadsheet\Shared\Date;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
@@ -531,6 +532,43 @@ class OpnameExpiredTest extends TestCase
         $this->assertSame('ADJUSTED', $history->to_status);
     }
 
+    public function test_export_monitoring_memakai_qty_efektif_setelah_koreksi(): void
+    {
+        // Kasus user: stok sistem 335 CRT / 100 PCS, checker menghitung fisik
+        // 135 CRT sehingga koreksi -200 CRT. Export monitoring wajib
+        // menampilkan stok akhir 135, bukan snapshot 335.
+        $this->receipt('B-EXP-01', 'Produk Export', 335, '2027-01-01', '2026-09-09', 100);
+        app(OpnameExpiredService::class)->generate();
+
+        OpnameExpiredWave::where('kode_barang', 'B-EXP-01')->firstOrFail()
+            ->update(['qty_koreksi_crt' => -200, 'qty_koreksi_pcs' => 0]);
+
+        $response = $this->get('/api/v1/opname-expired/export');
+        $response->assertOk()->assertHeader(
+            'content-type',
+            'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+        );
+
+        $temp = tempnam(sys_get_temp_dir(), 'opname-export').'.xlsx';
+        file_put_contents($temp, $response->streamedContent());
+
+        try {
+            $rows = IOFactory::load($temp)->getActiveSheet()->rangeToArray('A1:U2');
+        } finally {
+            @unlink($temp);
+        }
+
+        $this->assertSame('Qty Sistem (CRT/ZAK)', $rows[0][4]);
+        $this->assertSame('Koreksi (CRT/ZAK)', $rows[0][6]);
+        $this->assertSame('Qty Stok (CRT/ZAK)', $rows[0][8]);
+
+        $this->assertEquals(335, (float) $rows[1][4]);
+        $this->assertEquals(100, (float) $rows[1][5]);
+        $this->assertEquals(-200, (float) $rows[1][6]);
+        $this->assertEquals(135, (float) $rows[1][8]);
+        $this->assertEquals(100, (float) $rows[1][9]);
+    }
+
     public function test_wave_koreksi_is_used_as_next_week_baseline(): void
     {
         $this->receipt('B-OP-01', 'Produk Koreksi', 10, '2026-12-01', '2026-09-09');
@@ -880,13 +918,17 @@ class OpnameExpiredTest extends TestCase
 
         app(OpnameExpiredService::class)->generate();
 
+        // Ringkasan status harus mengurangi koreksi yang sudah disetujui.
+        OpnameExpiredWave::where('kode_barang', 'B-SUM-01')->firstOrFail()
+            ->update(['qty_koreksi_crt' => -4]);
+
         $res = $this->getJson('/api/v1/opname-expired')
             ->assertOk()
             ->assertJsonPath('meta.status_summary.AMAN.count', 1)
             ->assertJsonPath('meta.status_summary.PERHATIAN.count', 1)
             ->assertJsonPath('meta.status_summary.KRITIS.count', 1)
             ->assertJsonPath('meta.status_summary.EXPIRED.count', 1)
-            ->assertJsonPath('meta.status_summary.AMAN.qty_crt', 10)
+            ->assertJsonPath('meta.status_summary.AMAN.qty_crt', 6)
             ->assertJsonPath('meta.prev_week_start', '2026-08-31')
             ->assertJsonPath('meta.prev_status_summary.AMAN.count', 0);
 
@@ -896,7 +938,7 @@ class OpnameExpiredTest extends TestCase
         $this->assertCount(4, $depot);
         $this->assertSame('DPO', $depot[0]['kode_depo']);
         $this->assertSame('AMAN', collect($depot)->sortBy('status')->first()['status']);
-        $this->assertEquals(10, collect($depot)->sortBy('status')->first()['qty_crt']);
+        $this->assertEquals(6, collect($depot)->sortBy('status')->first()['qty_crt']);
 
         $filtered = $this->getJson('/api/v1/opname-expired?statuses=KRITIS,EXPIRED')
             ->assertOk();

@@ -143,14 +143,16 @@ class OpnameExpiredController extends Controller
 
         // Sortir klik-header ala Excel. Allowlist kolom (bukan input mentah
         // ke orderBy — anti SQL injection); tanpa sort = urutan bawaan.
+        // CRT/PCS memakai qty efektif (snapshot + koreksi) agar urutan sama
+        // dengan angka yang tampil di layar.
         $sorts = [
             'status' => 'opname_expired_waves.status_ini',
             'produk' => 'opname_expired_waves.kode_barang',
             'depo' => 'opname_expired_waves.nama_depo',
             'principal_1' => 'principal_1',
             'principal_2' => 'principal_2',
-            'crt' => 'opname_expired_waves.qty_ini_crt',
-            'pcs' => 'opname_expired_waves.qty_ini_pcs',
+            'crt' => '(COALESCE(opname_expired_waves.qty_ini_crt, 0) + COALESCE(opname_expired_waves.qty_koreksi_crt, 0))',
+            'pcs' => '(COALESCE(opname_expired_waves.qty_ini_pcs, 0) + COALESCE(opname_expired_waves.qty_koreksi_pcs, 0))',
             'penerimaan' => 'opname_expired_waves.tanggal_penerimaan',
             'expired' => 'opname_expired_waves.expired_date_ini',
             'sisa' => 'opname_expired_waves.sisa_hari',
@@ -161,7 +163,7 @@ class OpnameExpiredController extends Controller
         $sortDir = strtolower((string) $request->input('sort_dir', 'asc')) === 'desc' ? 'desc' : 'asc';
 
         if ($sortBy) {
-            $query->orderBy($sortBy, $sortDir)->orderBy('opname_expired_waves.id');
+            $query->orderByRaw($sortBy.' '.$sortDir)->orderBy('opname_expired_waves.id');
         } else {
             // FEFO: expired terdekat tampil lebih dulu agar operator tidak
             // memilih lot yang masih panjang umurnya.
@@ -724,7 +726,10 @@ class OpnameExpiredController extends Controller
 
         $summary = $this->emptySummary();
 
-        $query->selectRaw('status_ini, count(*) as c, sum(qty_ini_crt) as qty')
+        $query->selectRaw(
+            'status_ini, count(*) as c, '
+            .'sum(COALESCE(qty_ini_crt, 0) + COALESCE(qty_koreksi_crt, 0)) as qty'
+        )
             ->groupBy('status_ini')
             ->get()
             ->each(function ($row) use (&$summary) {
@@ -755,7 +760,10 @@ class OpnameExpiredController extends Controller
             $request->user()->applyDepotFilter($query, 'kode_depo');
         }
 
-        return $query->selectRaw('kode_depo, nama_depo, status_ini, count(*) as c, sum(qty_ini_crt) as qty')
+        return $query->selectRaw(
+            'kode_depo, nama_depo, status_ini, count(*) as c, '
+            .'sum(COALESCE(qty_ini_crt, 0) + COALESCE(qty_koreksi_crt, 0)) as qty'
+        )
             ->groupBy('kode_depo', 'nama_depo', 'status_ini')
             ->orderBy('kode_depo')
             ->get()

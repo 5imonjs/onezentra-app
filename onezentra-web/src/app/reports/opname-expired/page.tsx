@@ -283,16 +283,23 @@ export default function OpnameExpiredReportPage() {
     const pcs = num(w.qty_ini_pcs);
     const koreksiCrt = num(w.qty_koreksi_crt);
     const koreksiPcs = num(w.qty_koreksi_pcs);
+    const efektifCrt = crt + koreksiCrt;
+    const efektifPcs = pcs + koreksiPcs;
     const laluCrt = num(w.qty_lalu_crt);
     const laluPcs = num(w.qty_lalu_pcs);
 
     return (
       <td className="table-cell text-right whitespace-nowrap tabular-nums">
         <div className="flex flex-col items-end">
-          <span className="text-sm font-semibold text-foreground">{fnum(crt)} CRT</span>
-          {pcs > 0 && <span className="text-xs text-slate-400">/ {fnum(pcs)} PCS</span>}
+          <span className="text-sm font-semibold text-foreground">{fnum(efektifCrt)} CRT</span>
+          {efektifPcs > 0 && <span className="text-xs text-slate-400">/ {fnum(efektifPcs)} PCS</span>}
           {koreksiCrt !== 0 && (
-            <span className="text-xs text-accent-text tabular-nums mt-0.5">koreksi {fnum(koreksiCrt)} CRT / {fnum(koreksiPcs)} PCS</span>
+            <span className="text-xs text-accent-text tabular-nums mt-0.5">
+              koreksi {fnum(koreksiCrt)} CRT / {fnum(koreksiPcs)} PCS
+            </span>
+          )}
+          {koreksiCrt !== 0 && (
+            <span className="text-[11px] text-slate-400 tabular-nums">sistem {fnum(crt)} CRT / {fnum(pcs)} PCS</span>
           )}
           {(laluCrt > 0 || laluPcs > 0) && (
             <span className="text-xs text-slate-400 tabular-nums">sebelumnya {fnum(laluCrt)} CRT / {fnum(laluPcs)} PCS</span>
@@ -767,8 +774,8 @@ export default function OpnameExpiredReportPage() {
                       <div className="grid grid-cols-3 gap-2">
                         <div className="rounded-xl bg-popover p-2 text-center border border-border">
                           <p className="font-bold tracking-widest text-slate-400 uppercase text-[9px]">Qty</p>
-                          <p className="font-black text-foreground text-sm tabular-nums">{fnum(num(w.qty_ini_crt))} <span className="text-[10px] font-bold text-slate-400">CRT</span></p>
-                          {num(w.qty_ini_pcs) > 0 && <p className="text-[10px] text-slate-400 tabular-nums">/ {fnum(num(w.qty_ini_pcs))} PCS</p>}
+                          <p className="font-black text-foreground text-sm tabular-nums">{fnum(num(w.qty_ini_crt) + num(w.qty_koreksi_crt))} <span className="text-[10px] font-bold text-slate-400">CRT</span></p>
+                          {num(w.qty_ini_pcs) + num(w.qty_koreksi_pcs) > 0 && <p className="text-[10px] text-slate-400 tabular-nums">/ {fnum(num(w.qty_ini_pcs) + num(w.qty_koreksi_pcs))} PCS</p>}
                         </div>
                         <div className="rounded-xl bg-popover p-2 text-center border border-border">
                           <p className="font-bold tracking-widest text-slate-400 uppercase text-[9px]">Sisa Hari</p>
