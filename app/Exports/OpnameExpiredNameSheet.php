@@ -17,7 +17,7 @@ use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 class OpnameExpiredNameSheet implements FromArray, ShouldAutoSize, WithColumnFormatting, WithHeadings, WithStyles, WithTitle
 {
     /**
-     * @param  array<int, array{kode_barang: string, nama_barang: string}>  $rows
+     * @param  array<int, array{kode_barang: string, nama_barang: string, new_name: string, alias: string}>  $rows
      */
     public function __construct(private array $rows) {}
 
@@ -31,6 +31,8 @@ class OpnameExpiredNameSheet implements FromArray, ShouldAutoSize, WithColumnFor
         return [
             'Kode Barang',
             'Nama Barang',
+            'New Name',
+            'Alias',
         ];
     }
 
@@ -39,6 +41,8 @@ class OpnameExpiredNameSheet implements FromArray, ShouldAutoSize, WithColumnFor
         return [
             'A' => '@',
             'B' => '@',
+            'C' => '@',
+            'D' => '@',
         ];
     }
 

@@ -54,6 +54,67 @@ class ProductNameResolver
     }
 
     /**
+     * Alias/SKU pendek dari detail master: bagian antara "/" dan "-" pertama.
+     *
+     * Contoh: "GKAOG5/AJTSZ-Garuda Kacang Atom Original -33g" → "AJTSZ".
+     * Null bila detail tidak berpola "SKU/ALIAS-NAMA" (mis. nama langsung
+     * setelah "/" atau tanpa alias).
+     */
+    public function alias(?string $kodeBarang, ?string $fallback = null): ?string
+    {
+        return self::aliasFromDetail($this->detail($kodeBarang, $fallback));
+    }
+
+    /**
+     * "New Name" = kode di DEPAN "/" pada detail master (nickname baru).
+     *
+     * Contoh: "GKAOG5/AJTSZ-Garuda Kacang Atom Original -33g" → "GKAOG5".
+     */
+    public function newName(?string $kodeBarang, ?string $fallback = null): ?string
+    {
+        return self::newNameFromDetail($this->detail($kodeBarang, $fallback));
+    }
+
+    public static function newNameFromDetail(?string $value): ?string
+    {
+        $detail = trim((string) $value);
+
+        $slash = strpos($detail, '/');
+        if ($slash === false || $slash === 0) {
+            return null;
+        }
+
+        $prefix = trim(substr($detail, 0, $slash));
+
+        // Kode asli tanpa spasi (GKAOG5, DBBCO5, GTCOG4). Nama produk yang
+        // kebetulan mengandung "/" (mis. "250/230gr") harus ditolak.
+        return preg_match('/^[A-Z][A-Z0-9_.\-]{1,29}$/', $prefix) ? $prefix : null;
+    }
+
+    public static function aliasFromDetail(?string $value): ?string
+    {
+        $detail = trim((string) $value);
+
+        $slash = strpos($detail, '/');
+        if ($slash === false) {
+            return null;
+        }
+
+        $rest = ltrim(substr($detail, $slash + 1));
+        $dash = strpos($rest, '-');
+
+        if ($rest === '' || $dash === false || $dash === 0) {
+            return null;
+        }
+
+        $alias = trim(substr($rest, 0, $dash));
+
+        // Alias asli selalu kode pendek TANPA spasi (AJTSZ, AJTF8Z, APC).
+        // Potongan nama seperti "Garuda Ting Ting Bar Pouch" harus ditolak.
+        return preg_match('/^[A-Z][A-Z0-9_.]{1,19}$/', $alias) ? $alias : null;
+    }
+
+    /**
      * "SKU/NAMA" → "NAMA", lalu "ALIAS-NAMA" → "NAMA".
      *
      * Prefix hanya dipotong bila berbentuk kode (tanpa spasi). Bagian kanan

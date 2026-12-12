@@ -186,39 +186,44 @@ class ExpiredStockReportTest extends TestCase
         $sheet = $spreadsheet->getSheetByName('Detail SKU');
         $this->assertNotNull($sheet);
 
-        $rows = $sheet->rangeToArray('A1:V2');
+        $rows = $sheet->rangeToArray('A1:X2');
         $headings = $rows[0];
 
-        // Nama bersih dan detail mentah dipisah; minggu berformat dd/mm/yyyy.
+        // Nama bersih, new name, alias, dan detail mentah dipisah; minggu
+        // berformat dd/mm/yyyy.
         $this->assertSame('Nama Barang', $headings[2]);
-        $this->assertSame('Detail SKU', $headings[3]);
-        $this->assertSame('Minggu', $headings[4]);
+        $this->assertSame('New Name', $headings[3]);
+        $this->assertSame('Alias', $headings[4]);
+        $this->assertSame('Detail SKU', $headings[5]);
+        $this->assertSame('Minggu', $headings[6]);
 
         // Kolom mentah, koreksi, dan stok akhir dipisah agar tidak ambigu.
-        $this->assertSame('Qty Sistem (CRT/ZAK)', $headings[5]);
-        $this->assertSame('Qty Sistem (PCS)', $headings[6]);
-        $this->assertSame('Koreksi (CRT/ZAK)', $headings[7]);
-        $this->assertSame('Koreksi (PCS)', $headings[8]);
-        $this->assertSame('Qty Stok (CRT/ZAK)', $headings[9]);
-        $this->assertSame('Qty Stok (PCS)', $headings[10]);
+        $this->assertSame('Qty Sistem (CRT/ZAK)', $headings[7]);
+        $this->assertSame('Qty Sistem (PCS)', $headings[8]);
+        $this->assertSame('Koreksi (CRT/ZAK)', $headings[9]);
+        $this->assertSame('Koreksi (PCS)', $headings[10]);
+        $this->assertSame('Qty Stok (CRT/ZAK)', $headings[11]);
+        $this->assertSame('Qty Stok (PCS)', $headings[12]);
 
-        $this->assertEquals(10, (float) $rows[1][5]);
-        $this->assertEquals(240, (float) $rows[1][6]);
-        $this->assertEquals(-2, (float) $rows[1][7]);
-        $this->assertEquals(-48, (float) $rows[1][8]);
+        $this->assertEquals(10, (float) $rows[1][7]);
+        $this->assertEquals(240, (float) $rows[1][8]);
+        $this->assertEquals(-2, (float) $rows[1][9]);
+        $this->assertEquals(-48, (float) $rows[1][10]);
         // Stok akhir = 10 + (-2) = 8 CRT, 240 + (-48) = 192 PCS.
-        $this->assertEquals(8, (float) $rows[1][9]);
-        $this->assertEquals(192, (float) $rows[1][10]);
+        $this->assertEquals(8, (float) $rows[1][11]);
+        $this->assertEquals(192, (float) $rows[1][12]);
 
         $this->assertSame('Produk B', $rows[1][2]);
-        $this->assertSame('Produk B', $rows[1][3]);
-        $this->assertSame(now()->startOfWeek()->format('d/m/Y'), $rows[1][4]);
+        $this->assertSame('-', $rows[1][3]);
+        $this->assertSame('-', $rows[1][4]);
+        $this->assertSame('Produk B', $rows[1][5]);
+        $this->assertSame(now()->startOfWeek()->format('d/m/Y'), $rows[1][6]);
 
         $nameSheet = $spreadsheet->getSheetByName('Nama Barang');
         $this->assertNotNull($nameSheet);
-        $names = $nameSheet->rangeToArray('A1:B2');
-        $this->assertSame(['Kode Barang', 'Nama Barang'], $names[0]);
-        $this->assertSame(['BRG-B', 'Produk B'], $names[1]);
+        $names = $nameSheet->rangeToArray('A1:D2');
+        $this->assertSame(['Kode Barang', 'Nama Barang', 'New Name', 'Alias'], $names[0]);
+        $this->assertSame(['BRG-B', 'Produk B', '-', '-'], $names[1]);
     }
 
     public function test_export_memisahkan_nama_bersih_dan_detail_sku(): void
@@ -255,13 +260,18 @@ class ExpiredStockReportTest extends TestCase
         $response->assertOk();
         $spreadsheet = $this->spreadsheetFromResponse($response->streamedContent());
 
-        $rows = $spreadsheet->getSheetByName('Detail SKU')->rangeToArray('A1:V2');
+        $rows = $spreadsheet->getSheetByName('Detail SKU')->rangeToArray('A1:X2');
         $this->assertSame('Dilan Bon Bon Chocolate 13gr', $rows[1][2]);
-        $this->assertSame('DBBCO5/BON5-Dilan Bon Bon Chocolate 13gr', $rows[1][3]);
-        $this->assertSame('07/09/2026', $rows[1][4]);
+        $this->assertSame('DBBCO5', $rows[1][3]);
+        $this->assertSame('BON5', $rows[1][4]);
+        $this->assertSame('DBBCO5/BON5-Dilan Bon Bon Chocolate 13gr', $rows[1][5]);
+        $this->assertSame('07/09/2026', $rows[1][6]);
 
-        $names = $spreadsheet->getSheetByName('Nama Barang')->rangeToArray('A1:B2');
-        $this->assertSame(['90101321112100', 'Dilan Bon Bon Chocolate 13gr'], $names[1]);
+        $names = $spreadsheet->getSheetByName('Nama Barang')->rangeToArray('A1:D2');
+        $this->assertSame(
+            ['90101321112100', 'Dilan Bon Bon Chocolate 13gr', 'DBBCO5', 'BON5'],
+            $names[1]
+        );
     }
 
     private function spreadsheetFromResponse(string $content): Spreadsheet

@@ -24,6 +24,7 @@ use App\Models\SjValidation;
 use App\Models\SjValidationItem;
 use App\Models\User;
 use App\Services\OpnameExpiredService;
+use App\Support\ProductNameResolver;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -554,27 +555,31 @@ class OpnameExpiredTest extends TestCase
 
         try {
             $spreadsheet = IOFactory::load($temp);
-            $rows = $spreadsheet->getSheetByName('Detail SKU')->rangeToArray('A1:V2');
+            $rows = $spreadsheet->getSheetByName('Detail SKU')->rangeToArray('A1:X2');
         } finally {
             @unlink($temp);
         }
 
         $this->assertSame('Nama Barang', $rows[0][2]);
-        $this->assertSame('Detail SKU', $rows[0][3]);
-        $this->assertSame('Minggu', $rows[0][4]);
-        $this->assertSame('Qty Sistem (CRT/ZAK)', $rows[0][5]);
-        $this->assertSame('Koreksi (CRT/ZAK)', $rows[0][7]);
-        $this->assertSame('Qty Stok (CRT/ZAK)', $rows[0][9]);
+        $this->assertSame('New Name', $rows[0][3]);
+        $this->assertSame('Alias', $rows[0][4]);
+        $this->assertSame('Detail SKU', $rows[0][5]);
+        $this->assertSame('Minggu', $rows[0][6]);
+        $this->assertSame('Qty Sistem (CRT/ZAK)', $rows[0][7]);
+        $this->assertSame('Koreksi (CRT/ZAK)', $rows[0][9]);
+        $this->assertSame('Qty Stok (CRT/ZAK)', $rows[0][11]);
 
-        $this->assertEquals(335, (float) $rows[1][5]);
-        $this->assertEquals(100, (float) $rows[1][6]);
-        $this->assertEquals(-200, (float) $rows[1][7]);
-        $this->assertEquals(135, (float) $rows[1][9]);
-        $this->assertEquals(100, (float) $rows[1][10]);
+        $this->assertEquals(335, (float) $rows[1][7]);
+        $this->assertEquals(100, (float) $rows[1][8]);
+        $this->assertEquals(-200, (float) $rows[1][9]);
+        $this->assertEquals(135, (float) $rows[1][11]);
+        $this->assertEquals(100, (float) $rows[1][12]);
         // Minggu ditulis dd/mm/yyyy, bukan Y-m-d mentah.
-        $this->assertSame('07/09/2026', $rows[1][4]);
+        $this->assertSame('07/09/2026', $rows[1][6]);
         $this->assertSame('Produk Export', $rows[1][2]);
-        $this->assertSame('Produk Export', $rows[1][3]);
+        $this->assertSame('-', $rows[1][3]);
+        $this->assertSame('-', $rows[1][4]);
+        $this->assertSame('Produk Export', $rows[1][5]);
     }
 
     public function test_export_memisahkan_nama_bersih_dan_detail_sku(): void
@@ -610,18 +615,128 @@ class OpnameExpiredTest extends TestCase
 
         try {
             $spreadsheet = IOFactory::load($temp);
-            $rows = $spreadsheet->getSheetByName('Detail SKU')->rangeToArray('A1:V2');
-            $names = $spreadsheet->getSheetByName('Nama Barang')->rangeToArray('A1:B2');
+            $rows = $spreadsheet->getSheetByName('Detail SKU')->rangeToArray('A1:X2');
+            $names = $spreadsheet->getSheetByName('Nama Barang')->rangeToArray('A1:D2');
         } finally {
             @unlink($temp);
         }
 
         $this->assertSame('Dilan Bon Bon Chocolate 13gr', $rows[1][2]);
-        $this->assertSame('DBBCO5/BON5-Dilan Bon Bon Chocolate 13gr', $rows[1][3]);
-        $this->assertSame('07/09/2026', $rows[1][4]);
+        $this->assertSame('DBBCO5', $rows[1][3]);
+        $this->assertSame('BON5', $rows[1][4]);
+        $this->assertSame('DBBCO5/BON5-Dilan Bon Bon Chocolate 13gr', $rows[1][5]);
+        $this->assertSame('07/09/2026', $rows[1][6]);
 
-        $this->assertSame(['Kode Barang', 'Nama Barang'], $names[0]);
-        $this->assertSame(['90101321112100', 'Dilan Bon Bon Chocolate 13gr'], $names[1]);
+        $this->assertSame(['Kode Barang', 'Nama Barang', 'New Name', 'Alias'], $names[0]);
+        $this->assertSame(
+            ['90101321112100', 'Dilan Bon Bon Chocolate 13gr', 'DBBCO5', 'BON5'],
+            $names[1]
+        );
+    }
+
+    public function test_export_mengambil_alias_setelah_sku(): void
+    {
+        // Kolom Alias = token antara "/" dan "-" pada detail master:
+        // GKAOG5/AJTSZ-Garuda ... → AJTSZ.
+        $samples = [
+            'GKAOG5' => ['AJTSZ', 'Garuda Kacang Atom Original -33g'],
+            'GKAOG7' => ['AJTM', 'Garuda Kacang Atom Original -100g'],
+            'GKAOG8' => ['AJTF8Z', 'Garuda Kacang Atom Original -17gr'],
+            'GKAPD9' => ['APC', 'Garuda Kacang Atom Pedas -220g'],
+        ];
+
+        foreach ($samples as $kode => [$alias, $nama]) {
+            Npn::create([
+                'kode_depo' => 'DPO',
+                'nama_depo' => 'Depo Test',
+                'BOSnetszProductId' => $kode,
+                'szNickName' => $kode,
+                'szShortDescription' => "{$kode}/{$alias}-{$nama}",
+            ]);
+            $this->receipt($kode, "{$kode}/{$alias}-{$nama}", 2, '2027-01-01', '2026-09-09');
+        }
+        app(OpnameExpiredService::class)->generate();
+
+        $response = $this->get('/api/v1/opname-expired/export');
+        $response->assertOk();
+        $rows = $this->exportSheetRows($response->streamedContent(), 'Detail SKU');
+
+        $mapped = collect(array_slice($rows, 1))
+            ->mapWithKeys(fn (array $row): array => [(string) $row[1] => [$row[2], $row[3], $row[4]]])
+            ->all();
+
+        $this->assertSame([
+            'GKAOG5' => ['Garuda Kacang Atom Original -33g', 'GKAOG5', 'AJTSZ'],
+            'GKAOG7' => ['Garuda Kacang Atom Original -100g', 'GKAOG7', 'AJTM'],
+            'GKAOG8' => ['Garuda Kacang Atom Original -17gr', 'GKAOG8', 'AJTF8Z'],
+            'GKAPD9' => ['Garuda Kacang Atom Pedas -220g', 'GKAPD9', 'APC'],
+        ], $mapped);
+
+        // Pola tanpa alias harus menghasilkan null, bukan potongan nama.
+        $this->assertNull(ProductNameResolver::aliasFromDetail('GTPOG7/Garuda Ting Ting Bar Pouch -6g -20pouch@11p'));
+        $this->assertNull(ProductNameResolver::aliasFromDetail('BBSG250/BLUE BAND SERBAGUNA 250/230gr TIN'));
+        $this->assertNull(ProductNameResolver::aliasFromDetail('OJCMO4/OKKY JELLY CANDY MANGGA 4.5 gr'));
+
+        // New Name = kode sebelum "/", tetap terbaca walau tidak ada alias.
+        $this->assertSame('GTPOG7', ProductNameResolver::newNameFromDetail('GTPOG7/Garuda Ting Ting Bar Pouch -6g -20pouch@11p'));
+        $this->assertSame('BBSG250', ProductNameResolver::newNameFromDetail('BBSG250/BLUE BAND SERBAGUNA 250/230gr TIN'));
+        $this->assertNull(ProductNameResolver::newNameFromDetail('Produk Export'));
+        // Nama produk yang mengandung "/" tidak boleh dibaca sebagai kode.
+        $this->assertNull(ProductNameResolver::newNameFromDetail('BLUE BAND SERBAGUNA 250/230gr TIN'));
+    }
+
+    public function test_export_mengikuti_filter_pencarian_nama_barang(): void
+    {
+        // Kasus user: cari nama barang lalu export → file hanya berisi hasil
+        // pencarian. Tanpa kata kunci, export tetap mengambil semua baris.
+        $this->receipt('B-CARI-1', 'Minyak Goreng Premium 2L', 5, '2027-01-01', '2026-09-09');
+        $this->receipt('B-CARI-2', 'Gula Pasir Premium 1kg', 3, '2027-02-01', '2026-09-09');
+        app(OpnameExpiredService::class)->generate();
+
+        $filtered = $this->get('/api/v1/opname-expired/export?search=Minyak');
+        $filtered->assertOk();
+        $filteredContent = $filtered->streamedContent();
+
+        $detail = $this->exportSheetRows($filteredContent, 'Detail SKU');
+        $this->assertCount(2, $detail, 'Header + 1 baris hasil pencarian saja.');
+        $this->assertSame('B-CARI-1', $detail[1][1]);
+        $this->assertSame('Minyak Goreng Premium 2L', $detail[1][2]);
+
+        $names = $this->exportSheetRows($filteredContent, 'Nama Barang');
+        $this->assertCount(2, $names);
+        $this->assertSame(['B-CARI-1', 'Minyak Goreng Premium 2L', '-', '-'], $names[1]);
+
+        // Tanpa filter: semua baris minggu berjalan ikut terunduh.
+        $all = $this->get('/api/v1/opname-expired/export');
+        $all->assertOk();
+        $this->assertCount(3, $this->exportSheetRows($all->streamedContent(), 'Detail SKU'));
+    }
+
+    public function test_export_menolak_rentang_tanggal_terbalik(): void
+    {
+        // Validasi rentang harus sama dengan daftar; sebelumnya export diam-diam
+        // menghasilkan file kosong saat tanggal akhir < tanggal mulai.
+        $this->get('/api/v1/opname-expired/export?date_from=2026-09-27&date_to=2026-09-20')
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('date_to');
+    }
+
+    /**
+     * @return array<int, array<int, mixed>>
+     */
+    private function exportSheetRows(string $content, string $sheetName): array
+    {
+        $temp = tempnam(sys_get_temp_dir(), 'opname-export').'.xlsx';
+        file_put_contents($temp, $content);
+
+        try {
+            $sheet = IOFactory::load($temp)->getSheetByName($sheetName);
+            $this->assertNotNull($sheet, "Sheet {$sheetName} tidak ditemukan.");
+
+            return $sheet->toArray();
+        } finally {
+            @unlink($temp);
+        }
     }
 
     public function test_wave_koreksi_is_used_as_next_week_baseline(): void
