@@ -14,7 +14,6 @@ export interface WaveOption {
   kode_depo?: string;
   expired_date_ini: string;
   qty_ini_crt: number;
-  qty_koreksi_crt?: number;
   status_ini: string;
   /** Sudah dipakai sesi yang belum selesai — wave terkunci. */
   has_open_session?: boolean;
@@ -244,7 +243,7 @@ export function CreateSessionModal({ userDepo, initialWeekStart, onClose, onCrea
                   <span className="font-mono text-sm">{w.kode_barang}</span>
                   <span className="text-xs text-muted-foreground truncate">{w.nama_barang || ''}</span>
                   {w.has_open_session && <span className="text-xs font-semibold text-amber-700 whitespace-nowrap">Sesi berjalan</span>}
-                  <span className="ml-auto text-xs text-muted-foreground whitespace-nowrap">{(Number(w.qty_ini_crt) + Number(w.qty_koreksi_crt ?? 0))} CRT · {w.status_ini}</span>
+                  <span className="ml-auto text-xs text-muted-foreground whitespace-nowrap">{w.qty_ini_crt} CRT · {w.status_ini}</span>
                 </label>
               ))}
             </div>
