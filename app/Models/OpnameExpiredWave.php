@@ -38,12 +38,16 @@ class OpnameExpiredWave extends Model
 
     public function effectiveCrt(): float
     {
-        return (float) $this->qty_ini_crt + (float) $this->qty_koreksi_crt;
+        // Stok habis tampil 0, bukan minus: koreksi yang melebihi qty sistem
+        // berarti barang habis. Checker tidak pernah menginput angka negatif
+        // (validasi min:0), jadi angka minus di monitoring selalu artefak
+        // aritmetika snapshot vs koreksi.
+        return max(0.0, (float) $this->qty_ini_crt + (float) $this->qty_koreksi_crt);
     }
 
     public function effectivePcs(): float
     {
-        return (float) $this->qty_ini_pcs + (float) $this->qty_koreksi_pcs;
+        return max(0.0, (float) $this->qty_ini_pcs + (float) $this->qty_koreksi_pcs);
     }
 
     public function validator(): BelongsTo

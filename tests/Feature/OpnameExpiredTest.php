@@ -554,6 +554,22 @@ class OpnameExpiredTest extends TestCase
         $this->assertEquals(6, $next->qty_ini_crt);
     }
 
+    public function test_stok_efektif_dibatasi_nol_bukan_negatif(): void
+    {
+        // Koreksi yang melebihi stok sistem berarti barang habis (0), bukan
+        // angka minus di monitoring. Checker tidak pernah menginput negatif
+        // (validasi min:0), jadi minus selalu artefak aritmetika.
+        $this->receipt('B-NEG-01', 'Produk Minus', 10, '2027-01-01', '2026-09-09', 10);
+        app(OpnameExpiredService::class)->generate();
+
+        $wave = OpnameExpiredWave::where('kode_barang', 'B-NEG-01')->firstOrFail();
+        $wave->update(['qty_koreksi_crt' => -15, 'qty_koreksi_pcs' => -15]);
+
+        $wave->refresh();
+        $this->assertSame(0.0, $wave->effectiveCrt());
+        $this->assertSame(0.0, $wave->effectivePcs());
+    }
+
     public function test_receiving_item_import_from_excel_template(): void
     {
         // Template kolom dipetakan di ReceivingItemImport
