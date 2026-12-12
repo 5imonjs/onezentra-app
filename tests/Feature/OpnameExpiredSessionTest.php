@@ -305,6 +305,101 @@ class OpnameExpiredSessionTest extends TestCase
         $this->assertSame(['approve'], $history);
     }
 
+    public function test_generate_ulang_setelah_approve_tidak_menerapkan_koreksi_dua_kali(): void
+    {
+        // Koreksi yang sudah disetujui tersimpan di qty_koreksi wave. Generate
+        // ulang minggu yang sama membangun kembali qty_ini dari ledger mentah,
+        // bukan dari ledger + koreksi — kalau ditambahkan dua kali, stok 10
+        // dengan fisik 8 bisa tampil 6 (bahkan minus).
+        $session = $this->makeSession();
+
+        Sanctum::actingAs($this->field);
+        $this->postJson("/api/v1/opname-sessions/{$session->id}/start")->assertOk();
+        $session->load('items.wave');
+
+        foreach ($session->items as $item) {
+            $fisik = $item->wave->kode_barang === 'B-SES-01' ? 8 : 5;
+            $this->postJson("/api/v1/opname-sessions/{$session->id}/items/{$item->id}", [
+                'qty_fisik_crt' => $fisik,
+                'qty_fisik_pcs' => $fisik,
+                'identified_via' => 'scan',
+                'condition' => 'FISIK_BAGUS',
+                'disposition' => 'LANJUT',
+            ])->assertOk();
+        }
+
+        Sanctum::actingAs($this->approver);
+        $this->postJson("/api/v1/opname-sessions/{$session->id}/approve")->assertOk();
+
+        $wave = OpnameExpiredWave::where('kode_barang', 'B-SES-01')->firstOrFail();
+        $this->assertEquals(10, (float) $wave->qty_ini_crt);
+        $this->assertEquals(-2, (float) $wave->qty_koreksi_crt);
+        $this->assertEquals(8, $wave->effectiveCrt());
+
+        app(OpnameExpiredService::class)->generate();
+
+        $wave->refresh();
+        $this->assertEquals(10, (float) $wave->qty_ini_crt, 'Qty sistem awal tidak boleh ikut turun karena koreksi.');
+        $this->assertEquals(-2, (float) $wave->qty_koreksi_crt);
+        $this->assertEquals(8, $wave->effectiveCrt());
+    }
+
+    public function test_acuan_sesi_dibatasi_stok_efektif_wave(): void
+    {
+        // Stok sudah dikoreksi minggu lalu menjadi 50, tetapi dua batch di
+        // ledger masih berjumlah 102. Acuan sesi baru harus mengikuti stok
+        // efektif (50); fisik 0 berarti habis (0), bukan -52.
+        $a = $this->receipt('B-CAP-01', 51, '2027-02-01');
+        $b = $this->receipt('B-CAP-01', 51, '2027-02-01');
+        Batch::issueForReceivingItem($a);
+        Batch::issueForReceivingItem($b);
+
+        app(OpnameExpiredService::class)->generate();
+
+        $wave = OpnameExpiredWave::where('kode_barang', 'B-CAP-01')->firstOrFail();
+        $wave->update([
+            'qty_koreksi_crt' => -52,
+            'qty_koreksi_pcs' => -52,
+            'koreksi_by' => $this->supervisor->id,
+            'koreksi_at' => now(),
+        ]);
+
+        Sanctum::actingAs($this->supervisor);
+        $res = $this->postJson('/api/v1/opname-sessions', [
+            'week_start' => '2026-09-07',
+            'kode_depo' => 'DPO',
+            'nama_depo' => 'Depo Test',
+            'assigned_to' => $this->field->id,
+            'wave_ids' => [$wave->id],
+        ])->assertCreated();
+
+        $session = OpnameExpiredSession::findOrFail($res->json('data.id'));
+        $this->assertCount(2, $session->items);
+
+        Sanctum::actingAs($this->field);
+        $this->postJson("/api/v1/opname-sessions/{$session->id}/start")->assertOk();
+        $session->load('items');
+
+        $snapshots = $session->items()->pluck('qty_sistem_crt')
+            ->map(fn ($qty): float => (float) $qty);
+        $this->assertEquals(50.0, $snapshots->sum(), 'Total acuan tidak boleh melebihi stok efektif wave.');
+
+        foreach ($session->items as $item) {
+            $this->postJson("/api/v1/opname-sessions/{$session->id}/items/{$item->id}", [
+                'qty_fisik_crt' => 0,
+                'qty_fisik_pcs' => 0,
+                'identified_via' => 'scan',
+            ])->assertOk();
+        }
+
+        Sanctum::actingAs($this->approver);
+        $this->postJson("/api/v1/opname-sessions/{$session->id}/approve")->assertOk();
+
+        $wave->refresh();
+        $this->assertEquals(-102, (float) $wave->qty_koreksi_crt);
+        $this->assertEquals(0, $wave->effectiveCrt(), 'Stok habis harus 0, bukan minus.');
+    }
+
     public function test_mark_complete_sends_input_completed_email_to_recipients(): void
     {
         Mail::fake();
@@ -847,6 +942,11 @@ class OpnameExpiredSessionTest extends TestCase
         $this->assertSame('FISIK_BAGUS', $first['condition_terima']);
         $this->assertSame(0.0, (float) $first['selisih_terima']);
 
+        // Kolom eksplisit untuk export sesi: batch, barcode, tanggal.
+        $row = $items->firstWhere('expected_crt', 10.0);
+        $this->assertSame($b1->batch_number, $row['batch_number']);
+        $this->assertSame($b1->barcode_label, $row['barcode_label']);
+
         // Sisa umur simpan per batch: umur saat terima (expired − terima)
         // dan sisa hari hidup saat ini — diambil dari baris B-EXP-01
         // (expired 2027-02-01).
@@ -881,6 +981,42 @@ class OpnameExpiredSessionTest extends TestCase
             ->json('data.items'));
         $this->assertFalse($items->firstWhere('expected_crt', 10.0)['diterima_minggu_ini']);
         $this->assertTrue($items->firstWhere('expected_crt', 5.0)['diterima_minggu_ini']);
+    }
+
+    public function test_show_mengisi_batch_dan_tanggal_untuk_stok_bawaan_tanpa_ledger_minggu_ini(): void
+    {
+        // Stok bawaan minggu lalu tidak punya baris ledger di minggu sesi.
+        // Export sesi tetap harus menampilkan nomor batch (dari wave) dan
+        // tanggal terima asal — bukan kolom kosong tanpa penjelasan.
+        $r = $this->receipt('B-CAR-01', 10, '2027-02-01');
+        $batch = Batch::issueForReceivingItem($r);
+
+        app(OpnameExpiredService::class)->generate();
+
+        $this->travelTo('2026-09-16 10:00:00');
+        app(OpnameExpiredService::class)->generate();
+
+        $wave = OpnameExpiredWave::where('week_start', '2026-09-14')
+            ->where('kode_barang', 'B-CAR-01')
+            ->firstOrFail();
+
+        Sanctum::actingAs($this->supervisor);
+        $sessionId = $this->postJson('/api/v1/opname-sessions', [
+            'week_start' => '2026-09-14',
+            'kode_depo' => 'DPO',
+            'nama_depo' => 'Depo Test',
+            'assigned_to' => $this->field->id,
+            'wave_ids' => [$wave->id],
+        ])->assertCreated()->json('data.id');
+
+        $item = collect($this->getJson("/api/v1/opname-sessions/{$sessionId}")
+            ->assertOk()
+            ->json('data.items'))->first();
+
+        $this->assertNull($item['batch']);
+        $this->assertSame($batch->batch_number, $item['batch_number']);
+        $this->assertSame($batch->barcode_label, $item['barcode_label']);
+        $this->assertSame('2026-09-09', $item['tanggal_penerimaan']);
     }
 
     public function test_verify_problem_condition_requires_photo(): void
