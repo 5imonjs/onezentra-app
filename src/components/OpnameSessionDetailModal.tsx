@@ -15,7 +15,11 @@ export interface SessionDetailItem {
   wave_id: number;
   batch_id: number | null;
   batch?: { batch_number: string; barcode_label?: string | null } | null;
-  // Tanggal penerimaan per baris (dari receiving; backend show selalu return).
+  // Identitas batch eksplisit dari backend: baris carried memakai nomor
+  // batch wave, jadi export tidak berisi kolom kosong tanpa penjelasan.
+  batch_number?: string | null;
+  barcode_label?: string | null;
+  // Tanggal penerimaan per baris (dari receiving/wave; backend show selalu return).
   tanggal_penerimaan?: string | null;
   qty_fisik_crt: number | null;
   qty_fisik_pcs: number | null;
@@ -115,8 +119,8 @@ function sessionResultsCsv(detail: SessionDetail): string {
       it.id,
       it.wave?.kode_barang ?? '',
       it.wave?.nama_barang ?? it.wave?.kode_barang ?? '',
-      it.batch?.batch_number ?? '',
-      it.batch?.barcode_label ?? '',
+      it.batch?.batch_number ?? it.batch_number ?? '',
+      it.batch?.barcode_label ?? it.barcode_label ?? '',
       it.tanggal_penerimaan ?? '',
       it.wave ? fmtDate(it.wave.expired_date_ini) : '',
       it.wave?.status_ini ?? '',
