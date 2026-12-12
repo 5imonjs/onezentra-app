@@ -32,6 +32,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Mail;
 use Laravel\Sanctum\Sanctum;
+use PhpOffice\PhpSpreadsheet\IOFactory;
 use PhpOffice\PhpSpreadsheet\Shared\Date;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
@@ -568,6 +569,57 @@ class OpnameExpiredTest extends TestCase
         $wave->refresh();
         $this->assertSame(0.0, $wave->effectiveCrt());
         $this->assertSame(0.0, $wave->effectivePcs());
+    }
+
+    public function test_export_memakai_qty_efektif_terclamp(): void
+    {
+        // Export untuk manajemen memakai stok efektif (sistem + koreksi
+        // checker), minimal 0 — bukan qty_ini mentah.
+        $this->receipt('B-EXP-02', 'Produk Export', 10, '2027-01-01', '2026-09-09', 10);
+        app(OpnameExpiredService::class)->generate();
+
+        OpnameExpiredWave::where('kode_barang', 'B-EXP-02')->firstOrFail()
+            ->update(['qty_koreksi_crt' => -15, 'qty_koreksi_pcs' => -15]);
+
+        $response = $this->get('/api/v1/opname-expired/export');
+        $response->assertOk()->assertHeader(
+            'content-type',
+            'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+        );
+
+        $temp = tempnam(sys_get_temp_dir(), 'opname-export').'.xlsx';
+        file_put_contents($temp, $response->streamedContent());
+
+        try {
+            $rows = IOFactory::load($temp)->getActiveSheet()->toArray();
+        } finally {
+            @unlink($temp);
+        }
+
+        $this->assertSame('Qty Efektif (CRT/ZAK)', $rows[0][4]);
+        $this->assertSame('Qty Efektif (PCS)', $rows[0][5]);
+        $this->assertEquals(0, (float) $rows[1][4]);
+        $this->assertEquals(0, (float) $rows[1][5]);
+    }
+
+    public function test_filter_stok_kosong_menangkap_qty_efektif_negatif(): void
+    {
+        // Sum mentah negatif = stok habis (tampil 0). Filter "kosong" harus
+        // menangkapnya, bukan hanya sum yang persis 0.
+        $this->receipt('B-KOSONG-01', 'Produk Kosong', 10, '2027-01-01', '2026-09-09', 10);
+        app(OpnameExpiredService::class)->generate();
+
+        OpnameExpiredWave::where('kode_barang', 'B-KOSONG-01')->firstOrFail()
+            ->update(['qty_koreksi_crt' => -15, 'qty_koreksi_pcs' => -15]);
+
+        foreach (['kosong_crt', 'kosong_pcs', 'kosong_total'] as $stock) {
+            $res = $this->getJson("/api/v1/opname-expired?stock={$stock}&week_start=2026-09-07")->assertOk();
+            $this->assertContains(
+                'B-KOSONG-01',
+                collect($res->json('data.data'))->pluck('kode_barang')->all(),
+                "Filter {$stock} harus menangkap baris efektif negatif."
+            );
+        }
     }
 
     public function test_receiving_item_import_from_excel_template(): void

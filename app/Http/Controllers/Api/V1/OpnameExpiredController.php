@@ -672,12 +672,14 @@ class OpnameExpiredController extends Controller
         $crt = '(COALESCE(opname_expired_waves.qty_ini_crt, 0) + COALESCE(opname_expired_waves.qty_koreksi_crt, 0))';
         $pcs = '(COALESCE(opname_expired_waves.qty_ini_pcs, 0) + COALESCE(opname_expired_waves.qty_koreksi_pcs, 0))';
 
+        // <= 0, bukan = 0: sum mentah bisa negatif (koreksi melebihi qty
+        // ini) — secara stok itu "habis" (tampil 0 di monitoring/export).
         if ($stock === 'kosong_crt') {
-            $query->whereRaw("{$crt} = 0");
+            $query->whereRaw("{$crt} <= 0");
         } elseif ($stock === 'kosong_pcs') {
-            $query->whereRaw("{$pcs} = 0");
+            $query->whereRaw("{$pcs} <= 0");
         } elseif ($stock === 'kosong_total') {
-            $query->whereRaw("{$crt} = 0")->whereRaw("{$pcs} = 0");
+            $query->whereRaw("{$crt} <= 0")->whereRaw("{$pcs} <= 0");
         }
     }
 
@@ -724,7 +726,7 @@ class OpnameExpiredController extends Controller
 
         $summary = $this->emptySummary();
 
-        $query->selectRaw('status_ini, count(*) as c, sum(qty_ini_crt) as qty')
+        $query->selectRaw('status_ini, count(*) as c, sum(MAX(0, COALESCE(qty_ini_crt, 0) + COALESCE(qty_koreksi_crt, 0))) as qty')
             ->groupBy('status_ini')
             ->get()
             ->each(function ($row) use (&$summary) {
@@ -755,7 +757,7 @@ class OpnameExpiredController extends Controller
             $request->user()->applyDepotFilter($query, 'kode_depo');
         }
 
-        return $query->selectRaw('kode_depo, nama_depo, status_ini, count(*) as c, sum(qty_ini_crt) as qty')
+        return $query->selectRaw('kode_depo, nama_depo, status_ini, count(*) as c, sum(MAX(0, COALESCE(qty_ini_crt, 0) + COALESCE(qty_koreksi_crt, 0))) as qty')
             ->groupBy('kode_depo', 'nama_depo', 'status_ini')
             ->orderBy('kode_depo')
             ->get()
