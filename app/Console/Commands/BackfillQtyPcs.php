@@ -10,11 +10,6 @@ use Illuminate\Console\Command;
 /**
  * Isi qty_pcs yang hilang dari konversi NPN.
  *
- * @deprecated PCS adalah inputan fisik. Command ini mengubah PCS menjadi hasil
- * perkalian CRT × konversi lalu menampilkannya sebagai stok PCS, sehingga
- * angkanya membengkak ribuan. JANGAN dijalankan lagi; dipakai hanya untuk
- * menelusuri kerusakan data lama bila diperlukan.
- *
  * Baris VALIDASI_SJ lama (sebelum perbaikan ensureReceiving) masuk ledger
  * dengan `qty_pcs` NULL dan `conversion_factor` NULL, sehingga monitoring
  * kedaluwarsa menampilkan PCS kosong padahal master NPN punya konversi
@@ -41,14 +36,6 @@ class BackfillQtyPcs extends Command
     private array $conversions = [];
 
     public function handle(): int
-    {
-        $this->warn('Command ini deprecated: PCS adalah inputan fisik, bukan hasil konversi. Mengabaikan permintaan.');
-        $this->warn('Gunakan opsi ini hanya untuk audit kerusakan data lama.');
-
-        return self::SUCCESS;
-    }
-
-    private function runLegacy(): int
     {
         $dryRun = (bool) $this->option('dry-run');
 

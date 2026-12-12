@@ -417,19 +417,17 @@ class OpnameExpiredSessionTest extends TestCase
         $this->assertEquals(0, $wave->effectiveCrt(), 'Stok habis harus 0, bukan minus.');
     }
 
-    public function test_koreksi_pcs_adalah_inputan_fisik_tersendiri_tanpa_konversi(): void
+    public function test_koreksi_pcs_menggabungkan_karton_utuh_dan_keping_lepas(): void
     {
-        // CRT dan PCS adalah dua kolom hitungan yang berdiri sendiri.
-        // Faktor konversi disimpan sebagai informasi, tidak dilipatkan ke
-        // PCS — kalaupun 25 CRT × 120 = 3000, kolom PCS tetap murni angka
-        // yang diinput petugas.
+        // Satu baris = 25 karton @120 PCS = 3000 PCS. Petugas menghitung
+        // fisik 100 karton + 20 keping lepas → total 12020 PCS, bukan 20.
         $receivingItem = ReceivingItem::create([
             'source' => 'IMPORT_MANUAL',
             'kode_barang' => 'B-LOOSE-01',
-            'nama_barang' => 'Produk Inputan PCS',
+            'nama_barang' => 'Produk Keping Lepas',
             'actual_qty' => 25,
             'expected_qty' => 25,
-            'qty_pcs' => 5,
+            'qty_pcs' => 3000,
             'conversion_factor' => 120,
             'satuan' => 'CRT',
             'expired_date' => '2027-02-01',
@@ -444,7 +442,7 @@ class OpnameExpiredSessionTest extends TestCase
 
         $wave = OpnameExpiredWave::where('kode_barang', 'B-LOOSE-01')->firstOrFail();
         $this->assertEquals(25, (float) $wave->qty_ini_crt);
-        $this->assertEquals(5, (float) $wave->qty_ini_pcs);
+        $this->assertEquals(3000, (float) $wave->qty_ini_pcs);
 
         Sanctum::actingAs($this->supervisor);
         $sessionId = $this->postJson('/api/v1/opname-sessions', [
@@ -461,9 +459,8 @@ class OpnameExpiredSessionTest extends TestCase
         $payload = collect($this->getJson("/api/v1/opname-sessions/{$sessionId}")
             ->assertOk()->json('data.items'))->first();
         $this->assertEquals(25, (float) $payload['expected_crt']);
-        $this->assertEquals(5, (float) $payload['expected_pcs'], 'Acuan PCS adalah nilai inputan, bukan hasil konversi.');
-        $this->assertEquals(120, (float) $payload['conversion_factor'], 'Konversi ada sebagai kolom informasi tersendiri.');
-        $this->assertArrayNotHasKey('expected_total_pcs', $payload);
+        $this->assertEquals(0, (float) $payload['expected_pcs'], 'Acuan PCS adalah keping lepas, bukan total 3000.');
+        $this->assertEquals(3000, (float) $payload['expected_total_pcs']);
 
         $item = OpnameExpiredSessionItem::where('session_id', $sessionId)->firstOrFail();
         $this->postJson("/api/v1/opname-sessions/{$sessionId}/items/{$item->id}", [
@@ -479,14 +476,14 @@ class OpnameExpiredSessionTest extends TestCase
 
         $wave->refresh();
         $this->assertEquals(100, $wave->effectiveCrt());
-        $this->assertEquals(20, $wave->effectivePcs());
+        $this->assertEquals(12020, $wave->effectivePcs());
         $this->assertEquals(75, (float) $wave->qty_koreksi_crt);
-        $this->assertEquals(15, (float) $wave->qty_koreksi_pcs);
+        $this->assertEquals(9020, (float) $wave->qty_koreksi_pcs);
 
         $adjustment = OpnameExpiredAdjustment::where('wave_id', $wave->id)->firstOrFail();
-        $this->assertEquals(5, (float) $adjustment->expected_pcs);
-        $this->assertEquals(20, (float) $adjustment->physical_pcs);
-        $this->assertEquals(15, (float) $adjustment->qty_pcs);
+        $this->assertEquals(3000, (float) $adjustment->expected_pcs);
+        $this->assertEquals(12020, (float) $adjustment->physical_pcs);
+        $this->assertEquals(9020, (float) $adjustment->qty_pcs);
         $this->assertSame($receivingItem->id, (int) $adjustment->receiving_item_id);
     }
 

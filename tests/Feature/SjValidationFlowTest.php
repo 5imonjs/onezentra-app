@@ -485,8 +485,9 @@ class SjValidationFlowTest extends TestCase
     }
 
     /**
-     * Baris VALIDASI_SJ menyimpan faktor konversi sebagai KOLOM INFORMASI
-     * saat lahir. PCS tetap inputan fisik dan tidak diturunkan dari konversi.
+     * Baris VALIDASI_SJ wajib menyimpan konversi CRT→PCS saat lahir. Tanpa
+     * snapshot ini monitoring kedaluwarsa menampilkan PCS kosong walau master
+     * NPN punya faktor konversi (mis. 1 CRT = 20 PCS).
      */
     public function test_completed_validation_mencatat_konversi_pcs_dari_master_npn(): void
     {
@@ -507,7 +508,7 @@ class SjValidationFlowTest extends TestCase
         $item = ReceivingItem::where('sj_validation_item_id', $itemId)->firstOrFail();
         $this->assertEquals(100, (float) $item->actual_qty);
         $this->assertEquals(20, (float) $item->conversion_factor);
-        $this->assertNull($item->qty_pcs, 'PCS adalah inputan fisik, bukan turunan konversi.');
+        $this->assertEquals(2000, (float) $item->qty_pcs);
     }
 
     /**

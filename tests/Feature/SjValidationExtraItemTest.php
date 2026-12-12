@@ -511,7 +511,7 @@ class SjValidationExtraItemTest extends TestCase
 
         $item = ReceivingItem::where('sj_validation_extra_item_id', $extra->id)->firstOrFail();
         $this->assertEquals(2, (float) $item->actual_qty);
-        $this->assertNull($item->qty_pcs, 'PCS adalah inputan fisik, bukan turunan konversi.');
+        $this->assertEquals(30, (float) $item->qty_pcs);
         $this->assertEquals(15, (float) $item->conversion_factor);
         $this->assertSame('CRT', $item->satuan);
         $this->assertSame('SKU-LUAR-1', $item->kode_barang);

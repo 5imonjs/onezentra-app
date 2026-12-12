@@ -265,7 +265,7 @@ class ReceivingItemController extends Controller
                 'tanggal' => $b['tanggal'],
                 'created_at' => optional($first->created_at)->toIso8601String(),
                 'total_crt' => (float) $groupItems->sum('actual_qty'),
-                'total_pcs' => (float) $groupItems->sum('qty_pcs'),
+                'total_pcs' => (float) $groupItems->sum(fn ($item) => $item->totalPcs()),
                 'items' => $groupItems->values(),
             ];
         })->filter()->values();
@@ -307,6 +307,10 @@ class ReceivingItemController extends Controller
             ->first();
 
         $conversionFactor = $npn?->pcConversion();
+
+        if ($conversionFactor !== null && $conversionFactor > 0 && $qtyPcs === null) {
+            $qtyPcs = ((float) $validated['qty_crt']) * $conversionFactor;
+        }
 
         $attributes = [
             'source' => ReceivingItem::SOURCE_IMPORT,
@@ -511,9 +515,11 @@ class ReceivingItemController extends Controller
             // selisih dihitung ulang (bukan dinolkan).
             $attributes['selisih_qty'] = ((float) $attributes['actual_qty']) - (float) $receivingItem->expected_qty;
 
-            // PCS adalah inputan fisik tersendiri. Faktor konversi hanya
-            // informasi dan tidak pernah dipakai untuk mengisi qty_pcs.
-
+            // Qty PCS adalah nilai turunan dari faktor konversi (master NPN),
+            // bukan entri bebas — hitung ulang bila tidak dikirim eksplisit.
+            if (! array_key_exists('qty_pcs', $attributes) && $receivingItem->conversion_factor !== null) {
+                $attributes['qty_pcs'] = ((float) $attributes['actual_qty']) * (float) $receivingItem->conversion_factor;
+            }
         }
 
         $receivingItem->update($attributes);

@@ -122,6 +122,9 @@ class ReceivingItemImport implements ToCollection, WithHeadingRow, WithValidatio
             $baseUom = $satuan
                 ?? $npn?->stagingUom()
                 ?? 'CRT';
+            $qtyPcs ??= ($conversion !== null && $qtyCrt !== null)
+                ? $qtyCrt * $conversion
+                : null;
 
             $attributes = [
                 'source' => $this->source,
