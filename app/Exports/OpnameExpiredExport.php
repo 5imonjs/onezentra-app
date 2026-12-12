@@ -38,8 +38,6 @@ class OpnameExpiredExport implements Export, WithMultipleSheets
             ->map(fn ($nama, $kode): array => [
                 'kode_barang' => (string) $kode,
                 'nama_barang' => $resolver->name((string) $kode, is_string($nama) ? $nama : null),
-                'new_name' => $resolver->newName((string) $kode, is_string($nama) ? $nama : null) ?? '-',
-                'alias' => $resolver->alias((string) $kode, is_string($nama) ? $nama : null) ?? '-',
             ])
             ->sortBy('kode_barang')
             ->values()

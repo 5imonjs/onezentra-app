@@ -16,27 +16,155 @@ use App\Services\EmailNotificationService;
 use App\Services\ExportGuard;
 use App\Services\OpnameExpiredService;
 use App\Support\LikePattern;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Validation\ValidationException;
 use Maatwebsite\Excel\Facades\Excel;
 
 class OpnameExpiredController extends Controller
 {
     public function index(Request $request): JsonResponse
     {
+        // Principal 1 & 2 dari master cluster_principal: BOSnet stabil dulu,
+        // nickname lama/baru via NPN, product_sku langsung sebagai jaring
+        // terakhir. Semua LEFT: wave tetap muncul walau master belum lengkap.
+        //
+        // Anti-duplikasi: product_sku unik di master, TAPI bosnetsz_product_id
+        // tidak (data kotor: 1 BOS bisa menunjuk 2 baris dengan principal
+        // berbeda). Tanpa dedup, 1 baris wave mengganda di tabel + merusak
+        // hitungan paginasi. Ambil deterministik baris pertama (MIN id);
+        // konflik isi master WAJIB dibersihkan di data, bukan di join.
+        $cpDedup = DB::table('cluster_principal')
+            ->selectRaw('bosnetsz_product_id, MIN(id) as id')
+            ->whereNotNull('bosnetsz_product_id')
+            ->groupBy('bosnetsz_product_id');
+
+        $query = OpnameExpiredWave::with('validator')
+            ->select('opname_expired_waves.*')
+            ->addSelect(DB::raw('COALESCE(cp.principal_1, cp_nick_new.principal_1, cp_nick_old.principal_1, cp_sku.principal_1) as principal_1'))
+            ->addSelect(DB::raw('COALESCE(cp.principal_2, cp_nick_new.principal_2, cp_nick_old.principal_2, cp_sku.principal_2) as principal_2'))
+            ->leftJoin('npn', 'npn.BOSnetszProductId', '=', 'opname_expired_waves.kode_barang')
+            ->leftJoinSub($cpDedup, 'cp_ids', 'cp_ids.bosnetsz_product_id', '=', 'opname_expired_waves.kode_barang')
+            ->leftJoin('cluster_principal as cp', 'cp.id', '=', 'cp_ids.id')
+            // Nama lama DAN nama baru: gramatik boleh berubah, ID stabil tetap.
+            // Dua join terpisah (bukan satu join OR): product_sku unik, tapi
+            // satu OR bisa cocok ke 2 baris bila nickname lama & baru sama-sama
+            // punya baris CP — menggandakan baris wave. Yang baru menang.
+            ->leftJoin('cluster_principal as cp_nick_new', 'cp_nick_new.product_sku', '=', 'npn.szNickNameNew')
+            ->leftJoin('cluster_principal as cp_nick_old', function ($join): void {
+                $join->on('cp_nick_old.product_sku', '=', 'npn.szNickName')
+                    ->whereNull('cp_nick_new.id');
+            })
+            ->leftJoin('cluster_principal as cp_sku', 'cp_sku.product_sku', '=', 'opname_expired_waves.kode_barang');
+
+        if ($request->user()->isDepotScoped()) {
+            $request->user()->applyDepotFilter($query, 'opname_expired_waves.kode_depo');
+        }
+
+        // Filter rentang tanggal bebas (dari–sampai) menimpa dropdown minggu.
+        // Wave yang dipantau berujung di week_end; sebuah wave tercakup
+        // bila minggu monitoringnya bersinggungan dengan rentang.
+        $request->validate([
+            'date_from' => 'nullable|date',
+            'date_to' => 'nullable|date',
+            'stock' => 'nullable|in:kosong_crt,kosong_pcs,kosong_total',
+        ]);
+        if (
+            $request->filled('date_from') &&
+            $request->filled('date_to') &&
+            Carbon::parse((string) $request->date_to)->startOfDay()
+                ->lt(Carbon::parse((string) $request->date_from)->startOfDay())
+        ) {
+            return response()->json([
+                'message' => 'Tanggal akhir tidak boleh mendahului tanggal mulai.',
+            ], 422);
+        }
         $fromTo = $request->filled('date_from') || $request->filled('date_to');
+        if ($fromTo) {
+            if ($request->filled('date_to')) {
+                $query->where('opname_expired_waves.week_start', '<=', Carbon::parse((string) $request->date_to)->toDateString());
+            }
+            if ($request->filled('date_from')) {
+                $query->where('opname_expired_waves.week_end', '>=', Carbon::parse((string) $request->date_from)->toDateString());
+            }
+        } elseif ($request->week_start) {
+            $query->where('opname_expired_waves.week_start', $request->week_start);
+        } else {
+            $latest = $query->clone()->value('week_start');
+            if ($latest) {
+                $query->where('opname_expired_waves.week_start', $latest);
+            }
+        }
 
-        // Join master + seluruh filter dipusatkan di filteredQuery() supaya
-        // daftar dan export tidak pernah menyimpang: file Excel wajib berisi
-        // himpunan baris yang sama dengan yang sedang tampil di layar.
-        $query = $this->filteredQuery($request)->with('validator');
+        $statuses = collect(explode(',', (string) $request->statuses))
+            ->filter()
+            ->map(fn ($s) => strtoupper(trim($s)))
+            ->values()
+            ->all();
 
-        if (! $this->applySort($query, $request)) {
+        if ($request->status) {
+            $query->where('opname_expired_waves.status_ini', strtoupper(trim($request->status)));
+        } elseif ($statuses) {
+            $query->whereIn('opname_expired_waves.status_ini', $statuses);
+        }
+
+        // Hormati filter depo juga untuk user depot-scoped selama depo itu
+        // memang dalam cakupannya. Sebelumnya filter diabaikan dan UI harus
+        // membuang baris depo lain di sisi klien — pemicu sesi campur depo.
+        if ($request->kode_depo && $request->user()->canAccessDepotRow($request->kode_depo)) {
+            $query->where('opname_expired_waves.kode_depo', $request->kode_depo);
+        }
+
+        $this->applyStockFilter($query, $request);
+
+        if ($request->search) {
+            $like = LikePattern::contains($request->search);
+            $query->where(function ($q) use ($like) {
+                $q->whereRaw('opname_expired_waves.kode_barang LIKE ? ESCAPE ?', [$like, '\\'])
+                    ->orWhereRaw('opname_expired_waves.nama_barang LIKE ? ESCAPE ?', [$like, '\\'])
+                    ->orWhereRaw('opname_expired_waves.sumber_material LIKE ? ESCAPE ?', [$like, '\\'])
+                    ->orWhereRaw('cp.principal_1 LIKE ? ESCAPE ?', [$like, '\\'])
+                    ->orWhereRaw('cp_nick_new.principal_1 LIKE ? ESCAPE ?', [$like, '\\'])
+                    ->orWhereRaw('cp_nick_old.principal_1 LIKE ? ESCAPE ?', [$like, '\\'])
+                    ->orWhereRaw('cp_sku.principal_1 LIKE ? ESCAPE ?', [$like, '\\'])
+                    ->orWhereRaw('cp.principal_2 LIKE ? ESCAPE ?', [$like, '\\'])
+                    ->orWhereRaw('cp_nick_new.principal_2 LIKE ? ESCAPE ?', [$like, '\\'])
+                    ->orWhereRaw('cp_nick_old.principal_2 LIKE ? ESCAPE ?', [$like, '\\'])
+                    ->orWhereRaw('cp_sku.principal_2 LIKE ? ESCAPE ?', [$like, '\\']);
+            });
+        }
+
+        // Filter sumber data: sj (murni sistem) / import (manual) / mixed.
+        // Baris wave lama tanpa source_mix ikut tampil di semua filter
+        // (Generate ulang untuk mengisi penandanya).
+        $this->applySourceFilter($query, $request->input('source'));
+
+        // Sortir klik-header ala Excel. Allowlist kolom (bukan input mentah
+        // ke orderBy — anti SQL injection); tanpa sort = urutan bawaan.
+        // CRT/PCS memakai qty efektif (snapshot + koreksi) agar urutan sama
+        // dengan angka yang tampil di layar.
+        $sorts = [
+            'status' => 'opname_expired_waves.status_ini',
+            'produk' => 'opname_expired_waves.kode_barang',
+            'depo' => 'opname_expired_waves.nama_depo',
+            'principal_1' => 'principal_1',
+            'principal_2' => 'principal_2',
+            'crt' => '(COALESCE(opname_expired_waves.qty_ini_crt, 0) + COALESCE(opname_expired_waves.qty_koreksi_crt, 0))',
+            'pcs' => '(COALESCE(opname_expired_waves.qty_ini_pcs, 0) + COALESCE(opname_expired_waves.qty_koreksi_pcs, 0))',
+            'penerimaan' => 'opname_expired_waves.tanggal_penerimaan',
+            'expired' => 'opname_expired_waves.expired_date_ini',
+            'sisa' => 'opname_expired_waves.sisa_hari',
+        ];
+
+        $sortKey = $request->input('sort_by');
+        $sortBy = is_string($sortKey) && isset($sorts[$sortKey]) ? $sorts[$sortKey] : null;
+        $sortDir = strtolower((string) $request->input('sort_dir', 'asc')) === 'desc' ? 'desc' : 'asc';
+
+        if ($sortBy) {
+            $query->orderByRaw($sortBy.' '.$sortDir)->orderBy('opname_expired_waves.id');
+        } else {
             // FEFO: expired terdekat tampil lebih dulu agar operator tidak
             // memilih lot yang masih panjang umurnya.
             $query->orderBy('opname_expired_waves.expired_date_ini')
@@ -480,211 +608,46 @@ class OpnameExpiredController extends Controller
 
     public function export(Request $request)
     {
-        // Export memakai jalur filter yang sama dengan daftar (pencarian,
-        // status, sumber, stok, depo, rentang minggu). Tanpa filter apa pun
-        // file berisi seluruh baris minggu terbaru — bukan himpunan lain.
-        $query = $this->filteredQuery($request);
+        $query = OpnameExpiredWave::query()->orderBy('kode_depo')->orderBy('kode_barang');
 
-        if (! $this->applySort($query, $request)) {
-            // Urutan bawaan export: dikelompokkan per depo lalu kode agar
-            // mudah direkap di Excel.
-            $query->orderBy('opname_expired_waves.kode_depo')
-                ->orderBy('opname_expired_waves.kode_barang')
-                ->orderBy('opname_expired_waves.id');
+        if ($request->user()->isDepotScoped()) {
+            $request->user()->applyDepotFilter($query, 'kode_depo');
         }
 
-        $filename = 'opname_expired_'.($request->input('week_start') ?? Carbon::today()->toDateString()).'.xlsx';
-        ExportGuard::ensureWithinLimit($query);
+        if ($request->kode_depo && ! $request->user()->isDepotScoped()) {
+            $query->where('kode_depo', $request->kode_depo);
+        }
 
-        return Excel::download(new OpnameExpiredExport($query), $filename);
-    }
-
-    /**
-     * Query dasar monitoring: join master principal + semua filter daftar.
-     * SATU sumber kebenaran untuk index() dan export() agar isi file Excel
-     * selalu identik dengan baris yang tampil di layar.
-     */
-    private function filteredQuery(Request $request): Builder
-    {
         $request->validate([
             'date_from' => 'nullable|date',
             'date_to' => 'nullable|date',
-            'week_start' => 'nullable|date',
             'stock' => 'nullable|in:kosong_crt,kosong_pcs,kosong_total',
         ]);
-
-        if (
-            $request->filled('date_from') &&
-            $request->filled('date_to') &&
-            Carbon::parse((string) $request->date_to)->startOfDay()
-                ->lt(Carbon::parse((string) $request->date_from)->startOfDay())
-        ) {
-            throw ValidationException::withMessages([
-                'date_to' => 'Tanggal akhir tidak boleh mendahului tanggal mulai.',
-            ]);
-        }
-
-        // Principal 1 & 2 dari master cluster_principal: BOSnet stabil dulu,
-        // nickname lama/baru via NPN, product_sku langsung sebagai jaring
-        // terakhir. Semua LEFT: wave tetap muncul walau master belum lengkap.
-        //
-        // Anti-duplikasi: product_sku unik di master, TAPI bosnetsz_product_id
-        // tidak (data kotor: 1 BOS bisa menunjuk 2 baris dengan principal
-        // berbeda). Tanpa dedup, 1 baris wave mengganda di tabel + merusak
-        // hitungan paginasi. Ambil deterministik baris pertama (MIN id);
-        // konflik isi master WAJIB dibersihkan di data, bukan di join.
-        $cpDedup = DB::table('cluster_principal')
-            ->selectRaw('bosnetsz_product_id, MIN(id) as id')
-            ->whereNotNull('bosnetsz_product_id')
-            ->groupBy('bosnetsz_product_id');
-
-        $query = OpnameExpiredWave::query()
-            ->select('opname_expired_waves.*')
-            ->addSelect(DB::raw('COALESCE(cp.principal_1, cp_nick_new.principal_1, cp_nick_old.principal_1, cp_sku.principal_1) as principal_1'))
-            ->addSelect(DB::raw('COALESCE(cp.principal_2, cp_nick_new.principal_2, cp_nick_old.principal_2, cp_sku.principal_2) as principal_2'))
-            ->leftJoin('npn', 'npn.BOSnetszProductId', '=', 'opname_expired_waves.kode_barang')
-            ->leftJoinSub($cpDedup, 'cp_ids', 'cp_ids.bosnetsz_product_id', '=', 'opname_expired_waves.kode_barang')
-            ->leftJoin('cluster_principal as cp', 'cp.id', '=', 'cp_ids.id')
-            // Nama lama DAN nama baru: gramatik boleh berubah, ID stabil tetap.
-            // Dua join terpisah (bukan satu join OR): product_sku unik, tapi
-            // satu OR bisa cocok ke 2 baris bila nickname lama & baru sama-sama
-            // punya baris CP — menggandakan baris wave. Yang baru menang.
-            ->leftJoin('cluster_principal as cp_nick_new', 'cp_nick_new.product_sku', '=', 'npn.szNickNameNew')
-            ->leftJoin('cluster_principal as cp_nick_old', function ($join): void {
-                $join->on('cp_nick_old.product_sku', '=', 'npn.szNickName')
-                    ->whereNull('cp_nick_new.id');
-            })
-            ->leftJoin('cluster_principal as cp_sku', 'cp_sku.product_sku', '=', 'opname_expired_waves.kode_barang');
-
-        if ($request->user()->isDepotScoped()) {
-            $request->user()->applyDepotFilter($query, 'opname_expired_waves.kode_depo');
-        }
-
-        // Hormati filter depo juga untuk user depot-scoped selama depo itu
-        // memang dalam cakupannya. Sebelumnya filter diabaikan dan UI harus
-        // membuang baris depo lain di sisi klien — pemicu sesi campur depo.
-        if ($request->kode_depo && $request->user()->canAccessDepotRow($request->kode_depo)) {
-            $query->where('opname_expired_waves.kode_depo', $request->kode_depo);
-        }
-
-        // Filter rentang tanggal bebas (dari–sampai) menimpa dropdown minggu.
-        // Wave yang dipantau berujung di week_end; sebuah wave tercakup
-        // bila minggu monitoringnya bersinggungan dengan rentang.
         $fromTo = $request->filled('date_from') || $request->filled('date_to');
         if ($fromTo) {
             $this->applyWaveRange($query, $request);
         } elseif ($request->week_start) {
-            $query->where('opname_expired_waves.week_start', $request->week_start);
+            $query->where('week_start', $request->week_start);
         } else {
-            $latest = $query->clone()->value('opname_expired_waves.week_start');
+            $latest = $query->clone()->value('week_start');
             if ($latest) {
-                $query->where('opname_expired_waves.week_start', $latest);
+                $query->where('week_start', $latest);
             }
         }
 
-        $this->applyStatusFilter($query, $request);
-        $this->applyStockFilter($query, $request);
-        $this->applySearchFilter($query, $request->input('search'));
-        // Filter sumber data: sj (murni sistem) / import (manual) / mixed.
-        // Baris wave lama tanpa source_mix ikut tampil di semua filter
-        // (Generate ulang untuk mengisi penandanya).
+        if ($request->status) {
+            $query->where('status_ini', $request->status);
+        } elseif ($request->statuses) {
+            $query->whereIn('status_ini', collect(explode(',', $request->statuses))->map(fn ($s) => strtoupper(trim($s)))->filter()->values()->all());
+        }
+
         $this->applySourceFilter($query, $request->input('source'));
+        $this->applyStockFilter($query, $request);
 
-        return $query;
-    }
+        $filename = 'opname_expired_'.($request->week_start ?? Carbon::today()->toDateString()).'.xlsx';
+        ExportGuard::ensureWithinLimit($query);
 
-    /**
-     * Filter status tunggal (status=) atau multi (statuses=CSV), selalu
-     * dinormalisasi ke huruf kapital seperti di daftar.
-     *
-     * @param  Builder  $query
-     */
-    private function applyStatusFilter($query, Request $request): void
-    {
-        if ($request->filled('status')) {
-            $query->where(
-                'opname_expired_waves.status_ini',
-                strtoupper(trim((string) $request->input('status')))
-            );
-
-            return;
-        }
-
-        $statuses = collect(explode(',', (string) $request->input('statuses')))
-            ->filter()
-            ->map(fn ($s) => strtoupper(trim($s)))
-            ->values()
-            ->all();
-
-        if ($statuses) {
-            $query->whereIn('opname_expired_waves.status_ini', $statuses);
-        }
-    }
-
-    /**
-     * Pencarian bebas di kode, nama, sumber material, dan principal — sama
-     * persis dengan yang dipakai daftar. Pencarian IGNORED bila kosong
-     * sehingga export tanpa filter mengambil seluruh baris.
-     *
-     * @param  Builder  $query
-     */
-    private function applySearchFilter($query, mixed $search): void
-    {
-        $search = is_string($search) ? trim($search) : '';
-        if ($search === '') {
-            return;
-        }
-
-        $like = LikePattern::contains($search);
-        $query->where(function ($q) use ($like) {
-            $q->whereRaw('opname_expired_waves.kode_barang LIKE ? ESCAPE ?', [$like, '\\'])
-                ->orWhereRaw('opname_expired_waves.nama_barang LIKE ? ESCAPE ?', [$like, '\\'])
-                ->orWhereRaw('opname_expired_waves.sumber_material LIKE ? ESCAPE ?', [$like, '\\'])
-                ->orWhereRaw('cp.principal_1 LIKE ? ESCAPE ?', [$like, '\\'])
-                ->orWhereRaw('cp_nick_new.principal_1 LIKE ? ESCAPE ?', [$like, '\\'])
-                ->orWhereRaw('cp_nick_old.principal_1 LIKE ? ESCAPE ?', [$like, '\\'])
-                ->orWhereRaw('cp_sku.principal_1 LIKE ? ESCAPE ?', [$like, '\\'])
-                ->orWhereRaw('cp.principal_2 LIKE ? ESCAPE ?', [$like, '\\'])
-                ->orWhereRaw('cp_nick_new.principal_2 LIKE ? ESCAPE ?', [$like, '\\'])
-                ->orWhereRaw('cp_nick_old.principal_2 LIKE ? ESCAPE ?', [$like, '\\'])
-                ->orWhereRaw('cp_sku.principal_2 LIKE ? ESCAPE ?', [$like, '\\']);
-        });
-    }
-
-    /**
-     * Sortir klik-header ala Excel. Allowlist kolom (bukan input mentah ke
-     * orderBy — anti SQL injection). Mengembalikan false bila tidak ada
-     * sort_by valid sehingga pemanggil bisa menerapkan urutan bawaannya.
-     *
-     * @param  Builder  $query
-     */
-    private function applySort($query, Request $request): bool
-    {
-        // CRT/PCS memakai qty efektif (snapshot + koreksi) agar urutan sama
-        // dengan angka yang tampil di layar.
-        $sorts = [
-            'status' => 'opname_expired_waves.status_ini',
-            'produk' => 'opname_expired_waves.kode_barang',
-            'depo' => 'opname_expired_waves.nama_depo',
-            'principal_1' => 'principal_1',
-            'principal_2' => 'principal_2',
-            'crt' => '(COALESCE(opname_expired_waves.qty_ini_crt, 0) + COALESCE(opname_expired_waves.qty_koreksi_crt, 0))',
-            'pcs' => '(COALESCE(opname_expired_waves.qty_ini_pcs, 0) + COALESCE(opname_expired_waves.qty_koreksi_pcs, 0))',
-            'penerimaan' => 'opname_expired_waves.tanggal_penerimaan',
-            'expired' => 'opname_expired_waves.expired_date_ini',
-            'sisa' => 'opname_expired_waves.sisa_hari',
-        ];
-
-        $sortKey = $request->input('sort_by');
-        $sortBy = is_string($sortKey) && isset($sorts[$sortKey]) ? $sorts[$sortKey] : null;
-        if ($sortBy === null) {
-            return false;
-        }
-
-        $sortDir = strtolower((string) $request->input('sort_dir', 'asc')) === 'desc' ? 'desc' : 'asc';
-        $query->orderByRaw($sortBy.' '.$sortDir)->orderBy('opname_expired_waves.id');
-
-        return true;
+        return Excel::download(new OpnameExpiredExport($query), $filename);
     }
 
     private function thresholds(): array
@@ -728,10 +691,10 @@ class OpnameExpiredController extends Controller
     private function applyWaveRange($query, Request $request): void
     {
         if ($request->filled('date_to')) {
-            $query->where('opname_expired_waves.week_start', '<=', Carbon::parse((string) $request->date_to)->toDateString());
+            $query->where('week_start', '<=', Carbon::parse((string) $request->date_to)->toDateString());
         }
         if ($request->filled('date_from')) {
-            $query->where('opname_expired_waves.week_end', '>=', Carbon::parse((string) $request->date_from)->toDateString());
+            $query->where('week_end', '>=', Carbon::parse((string) $request->date_from)->toDateString());
         }
         if (! $request->filled('date_to') && ! $request->filled('date_from') && $request->week_start) {
             $query->where('week_start', $request->week_start);

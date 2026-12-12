@@ -37,8 +37,6 @@ class OpnameExpiredDetailSheet implements FromQuery, ShouldAutoSize, WithColumnF
             'Depo',
             'Kode Barang',
             'Nama Barang',
-            'New Name',
-            'Alias',
             'Detail SKU',
             'Minggu',
             'Qty Sistem (CRT/ZAK)',
@@ -67,15 +65,11 @@ class OpnameExpiredDetailSheet implements FromQuery, ShouldAutoSize, WithColumnF
         // mentah dan koreksi tetap diekspor supaya angka bisa direkonsiliasi.
         //
         // Nama Barang = nama bersih dari master NPN (prefix SKU dibuang),
-        // New Name = kode sebelum "/" (nickname baru, mis. GKAOG5),
-        // Alias = kode antara "/" dan "-" (nickname lama, mis. AJTSZ),
         // Detail SKU = string mentah master/transaksi untuk audit.
         return [
             $wave->kode_depo,
             $wave->kode_barang,
             $this->resolver->name($wave->kode_barang, $wave->nama_barang),
-            $this->resolver->newName($wave->kode_barang, $wave->nama_barang) ?? '-',
-            $this->resolver->alias($wave->kode_barang, $wave->nama_barang) ?? '-',
             $this->resolver->detail($wave->kode_barang, $wave->nama_barang),
             $this->week($wave->week_start),
             $wave->qty_ini_crt,
@@ -111,8 +105,6 @@ class OpnameExpiredDetailSheet implements FromQuery, ShouldAutoSize, WithColumnF
             'B' => '@',
             'D' => '@',
             'E' => '@',
-            'F' => '@',
-            'G' => '@',
         ];
     }
 
