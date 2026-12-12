@@ -726,7 +726,7 @@ class OpnameExpiredController extends Controller
 
         $summary = $this->emptySummary();
 
-        $query->selectRaw('status_ini, count(*) as c, sum(MAX(0, COALESCE(qty_ini_crt, 0) + COALESCE(qty_koreksi_crt, 0))) as qty')
+        $query->selectRaw('status_ini, count(*) as c, sum(CASE WHEN COALESCE(qty_ini_crt, 0) + COALESCE(qty_koreksi_crt, 0) < 0 THEN 0 ELSE COALESCE(qty_ini_crt, 0) + COALESCE(qty_koreksi_crt, 0) END) as qty')
             ->groupBy('status_ini')
             ->get()
             ->each(function ($row) use (&$summary) {
@@ -757,7 +757,7 @@ class OpnameExpiredController extends Controller
             $request->user()->applyDepotFilter($query, 'kode_depo');
         }
 
-        return $query->selectRaw('kode_depo, nama_depo, status_ini, count(*) as c, sum(MAX(0, COALESCE(qty_ini_crt, 0) + COALESCE(qty_koreksi_crt, 0))) as qty')
+        return $query->selectRaw('kode_depo, nama_depo, status_ini, count(*) as c, sum(CASE WHEN COALESCE(qty_ini_crt, 0) + COALESCE(qty_koreksi_crt, 0) < 0 THEN 0 ELSE COALESCE(qty_ini_crt, 0) + COALESCE(qty_koreksi_crt, 0) END) as qty')
             ->groupBy('kode_depo', 'nama_depo', 'status_ini')
             ->orderBy('kode_depo')
             ->get()

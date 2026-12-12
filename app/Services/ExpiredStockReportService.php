@@ -142,7 +142,7 @@ class ExpiredStockReportService
             ->select([])
             // Total memakai stok efektif per baris (sistem + koreksi, minimal
             // 0) — sama dengan angka di tabel dan export, bukan qty_ini mentah.
-            ->selectRaw('COUNT(*) as c, COALESCE(SUM(MAX(0, COALESCE(qty_ini_crt, 0) + COALESCE(qty_koreksi_crt, 0))), 0) as crt, COALESCE(SUM(MAX(0, COALESCE(qty_ini_pcs, 0) + COALESCE(qty_koreksi_pcs, 0))), 0) as pcs, COALESCE(SUM(qty_koreksi_crt), 0) as koreksi');
+            ->selectRaw('COUNT(*) as c, COALESCE(SUM(CASE WHEN COALESCE(qty_ini_crt, 0) + COALESCE(qty_koreksi_crt, 0) < 0 THEN 0 ELSE COALESCE(qty_ini_crt, 0) + COALESCE(qty_koreksi_crt, 0) END), 0) as crt, COALESCE(SUM(CASE WHEN COALESCE(qty_ini_pcs, 0) + COALESCE(qty_koreksi_pcs, 0) < 0 THEN 0 ELSE COALESCE(qty_ini_pcs, 0) + COALESCE(qty_koreksi_pcs, 0) END), 0) as pcs, COALESCE(SUM(qty_koreksi_crt), 0) as koreksi');
     }
 
     /**
