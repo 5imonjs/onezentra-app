@@ -44,6 +44,8 @@ export interface SessionDetailItem {
     expired_date_ini: string;
     qty_ini_crt: number;
     qty_ini_pcs: number;
+    qty_koreksi_crt?: number;
+    qty_koreksi_pcs?: number;
     status_ini: string;
   } | null;
 }
@@ -953,7 +955,7 @@ function AddWavesModal({ session, onClose, onAdded }: {
               })} className="w-4 h-4 accent-primary-600" />
               <span className="font-mono text-sm">{w.kode_barang}</span>
               <span className="text-xs text-muted-foreground truncate">{w.nama_barang || ''}</span>
-              <span className="ml-auto text-xs text-muted-foreground whitespace-nowrap">{w.qty_ini_crt} CRT · {w.status_ini}</span>
+              <span className="ml-auto text-xs text-muted-foreground whitespace-nowrap">{(Number(w.qty_ini_crt) + Number(w.qty_koreksi_crt ?? 0))} CRT · {w.status_ini}</span>
             </label>
           ))}
         </div>
@@ -969,6 +971,7 @@ interface WaveOption {
   kode_depo?: string;
   expired_date_ini: string;
   qty_ini_crt: number;
+  qty_koreksi_crt?: number;
   status_ini: string;
   has_open_session?: boolean;
 }
