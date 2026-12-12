@@ -596,42 +596,6 @@ class OpnameExpiredTest extends TestCase
         $this->assertSame('10-09-2026', $final[1][12]);
     }
 
-    public function test_stok_efektif_dibatasi_nol_bukan_negatif(): void
-    {
-        // Koreksi yang melebihi stok sistem berarti barang habis (0), bukan
-        // angka minus. Angka minus membuat laporan manajemen tidak masuk akal
-        // dan muncul sebagai baris "stok kosong" yang tidak bisa dibaca.
-        $this->receipt('B-NEG-01', 'Produk Minus', 10, '2027-01-01', '2026-09-09');
-        app(OpnameExpiredService::class)->generate();
-
-        $wave = OpnameExpiredWave::where('kode_barang', 'B-NEG-01')->firstOrFail();
-        $wave->update(['qty_koreksi_crt' => -15, 'qty_koreksi_pcs' => -15]);
-
-        $wave->refresh();
-        $this->assertSame(0.0, $wave->effectiveCrt());
-        $this->assertSame(0.0, $wave->effectivePcs());
-    }
-
-    public function test_generate_ulang_minggu_sama_mempertahankan_baris_terlambat_input(): void
-    {
-        // Baris bertanggal terima minggu lampau tetapi baru di-input sekarang
-        // masuk lewat jembatan "belum tercermin di snapshot". Generate ulang
-        // di minggu yang sama membangun kembali qty_ini, jadi baris itu tidak
-        // boleh dianggap duplikat lalu hilang.
-        $this->receipt('B-LATE-01', 'Produk Telat Input', 10, '2027-01-01', '2026-08-01');
-
-        app(OpnameExpiredService::class)->generate();
-        app(OpnameExpiredService::class)->generate();
-
-        $wave = OpnameExpiredWave::where('week_start', '2026-09-07')
-            ->where('kode_barang', 'B-LATE-01')
-            ->first();
-
-        $this->assertNotNull($wave);
-        $this->assertEquals(10, (float) $wave->qty_ini_crt);
-        $this->assertEquals(10, $wave->effectiveCrt());
-    }
-
     public function test_generate_menghitung_pcs_dari_konversi_saat_qty_pcs_kosong(): void
     {
         // Baris VALIDASI_SJ lama bisa punya qty_pcs NULL tetapi konversi

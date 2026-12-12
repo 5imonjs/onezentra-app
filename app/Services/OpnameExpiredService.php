@@ -460,6 +460,15 @@ class OpnameExpiredService
         }
 
         return ReceivingItem::with(['receiving.rencanaKirim', 'batch', 'verifiedBatch'])
+            // Koreksi opname yang sudah disetujui ikut mengubah qty efektif.
+            // Jika wave pernah dihapus lalu generate ulang, stok tidak boleh
+            // kembali ke qty ledger asli sebelum koreksi.
+            ->withSum(['opnameAdjustments as approved_adjustment_crt' => function ($query): void {
+                $query->whereNotNull('approved_at');
+            }], 'qty_crt')
+            ->withSum(['opnameAdjustments as approved_adjustment_pcs' => function ($query): void {
+                $query->whereNotNull('approved_at');
+            }], 'qty_pcs')
             ->whereNotNull('expired_date')
             ->whereNotNull('kode_barang')
             ->when(
@@ -506,16 +515,8 @@ class OpnameExpiredService
 
                 if ($day === null) {
                     // Tanpa jangkar: tercermin hanya bila ada snapshot yang
-                    // diambil setelah baris ini di-input. Snapshot minggu
-                    // target (atau sesudahnya) tidak mengecualikan baris:
-                    // generate membangun ulang qty_ini minggu target dari
-                    // carried + ledger mentah, jadi baris itu tetap dihitung
-                    // sekali — bukan hilang saat generate ulang.
+                    // diambil setelah baris ini di-input.
                     foreach ($wavesForKey as $wave) {
-                        if ($wave['week_start'] >= $weekStart->toDateString()) {
-                            continue;
-                        }
-
                         if ($this->snapshotReflects($wave['updated_at'], $item)) {
                             return false;
                         }
@@ -529,10 +530,6 @@ class OpnameExpiredService
                 foreach ($wavesForKey as $wave) {
                     if ($wave['week_start'] < $anchorMonday) {
                         break;
-                    }
-
-                    if ($wave['week_start'] >= $weekStart->toDateString()) {
-                        continue;
                     }
 
                     if ($this->snapshotReflects($wave['updated_at'], $item)) {
@@ -746,15 +743,10 @@ class OpnameExpiredService
                 ];
             }
 
-            // Qty dasar = ledger mentah. Koreksi opname TIDAK ditambahkan di
-            // sini: koreksi tersimpan di `qty_koreksi` wave minggu berjalan
-            // (dan sudah ikut dalam stok efektif yang di-carry minggu
-            // berikutnya). Menambahkannya lagi membuat koreksi terpakai dua
-            // kali saat generate ulang — stok bisa tampil minus.
-            $aggregates[$key]['qty_crt'] += (float) $item->actual_qty;
+            $aggregates[$key]['qty_crt'] += (float) $item->actual_qty + (float) ($item->approved_adjustment_crt ?? 0);
             // Baris SJ/legacy lama bisa belum punya qty_pcs; pakai totalPcs()
             // agar konversi CRT→PCS tetap dihitung, bukan dianggap 0.
-            $aggregates[$key]['qty_pcs'] += $item->totalPcs();
+            $aggregates[$key]['qty_pcs'] += $item->totalPcs() + (float) ($item->approved_adjustment_pcs ?? 0);
 
             // Komposisi sumber untuk penanda visual (SJ murni / Import / Campuran).
             if ($item->source === ReceivingItem::SOURCE_VALIDASI) {
@@ -996,108 +988,17 @@ class OpnameExpiredService
 
             $count = 0;
 
-            // Acuan dibekukan per wave: total acuan semua batch tidak boleh
-            // melebihi stok efektif wave. Koreksi minggu sebelumnya sudah
-            // menurunkan stok, sedangkan qty ledger batch masih angka lama;
-            // tanpa pembatasan, selisih fisik berikutnya bisa menekan stok
-            // di bawah nol (mis. stok 50, acuan batch 102, fisik 0 → -52).
-            foreach ($items->groupBy('wave_id') as $waveItems) {
-                $wave = $waveItems->first()->wave;
-
-                $expected = $waveItems->mapWithKeys(
-                    fn (OpnameExpiredSessionItem $item): array => [$item->id => $this->resolveExpectedQuantities($item)]
-                )->all();
-
-                $expected = $this->capExpectedToWave($expected, $wave);
-
-                foreach ($waveItems as $item) {
-                    [$crt, $pcs] = $expected[$item->id];
-                    $item->update([
-                        'qty_sistem_crt' => $crt,
-                        'qty_sistem_pcs' => $pcs,
-                    ]);
-                    $count++;
-                }
+            foreach ($items as $item) {
+                [$crt, $pcs] = $this->resolveExpectedQuantities($item);
+                $item->update([
+                    'qty_sistem_crt' => $crt,
+                    'qty_sistem_pcs' => $pcs,
+                ]);
+                $count++;
             }
 
             return $count;
         });
-    }
-
-    /**
-     * Batasi total acuan satu wave ke stok efektifnya. Bila total batch
-     * (ledger + koreksi lama) lebih besar dari stok wave, angka diskalakan
-     * proporsional sehingga totalnya tepat sama dengan stok efektif — fisik
-     * 0 berarti stok habis (0), bukan minus.
-     *
-     * @param  array<int, array{0: float, 1: float|null}>  $expected
-     * @return array<int, array{0: float, 1: float|null}>
-     */
-    private function capExpectedToWave(array $expected, ?OpnameExpiredWave $wave): array
-    {
-        if ($wave === null || $expected === []) {
-            return $expected;
-        }
-
-        $sumCrt = array_sum(array_map(fn (array $pair): float => $pair[0], $expected));
-        $sumPcs = array_sum(array_map(fn (array $pair): float => (float) ($pair[1] ?? 0.0), $expected));
-
-        $capCrt = max(0.0, $wave->effectiveCrt());
-        $capPcs = max(0.0, $wave->effectivePcs());
-
-        $factorCrt = $sumCrt > $capCrt && $sumCrt > 0.0 ? $capCrt / $sumCrt : 1.0;
-        $factorPcs = $sumPcs > $capPcs && $sumPcs > 0.0 ? $capPcs / $sumPcs : 1.0;
-
-        if ($factorCrt === 1.0 && $factorPcs === 1.0) {
-            return $expected;
-        }
-
-        $ids = array_keys($expected);
-        foreach ($ids as $id) {
-            [$crt, $pcs] = $expected[$id];
-            $expected[$id] = [
-                round($crt * $factorCrt, 2),
-                $pcs === null ? null : round($pcs * $factorPcs, 2),
-            ];
-        }
-
-        // Pembulatan bisa menyisakan selisih; buang sisa di baris terakhir
-        // yang masih punya angka agar total tepat sama dengan batas.
-        $this->applyResidual($expected, $ids, 0, $capCrt, $factorCrt);
-        $this->applyResidual($expected, $ids, 1, $capPcs, $factorPcs);
-
-        return $expected;
-    }
-
-    /**
-     * @param  array<int, array{0: float, 1: float|null}>  $expected
-     * @param  array<int, int>  $ids
-     */
-    private function applyResidual(array &$expected, array $ids, int $unit, float $cap, float $factor): void
-    {
-        if ($factor === 1.0) {
-            return;
-        }
-
-        $sum = array_sum(array_map(
-            fn (array $pair): float => (float) ($pair[$unit] ?? 0.0),
-            $expected
-        ));
-
-        $residual = round($cap - $sum, 2);
-        if (abs($residual) < 0.01) {
-            return;
-        }
-
-        foreach (array_reverse($ids) as $id) {
-            if ($expected[$id][$unit] === null) {
-                continue;
-            }
-
-            $expected[$id][$unit] = round((float) $expected[$id][$unit] + $residual, 2);
-
-            return;
-        }
     }
 
     /**

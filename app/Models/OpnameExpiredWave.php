@@ -36,20 +36,14 @@ class OpnameExpiredWave extends Model
         ];
     }
 
-    /**
-     * Stok final setelah koreksi opname. Stok fisik tidak pernah negatif:
-     * koreksi yang melebihi qty sistem berarti stok habis (0), bukan angka
-     * minus — monitoring dipakai untuk pelaporan manajemen, bukan audit
-     * aritmetika mentah.
-     */
     public function effectiveCrt(): float
     {
-        return max(0.0, (float) $this->qty_ini_crt + (float) $this->qty_koreksi_crt);
+        return (float) $this->qty_ini_crt + (float) $this->qty_koreksi_crt;
     }
 
     public function effectivePcs(): float
     {
-        return max(0.0, (float) $this->qty_ini_pcs + (float) $this->qty_koreksi_pcs);
+        return (float) $this->qty_ini_pcs + (float) $this->qty_koreksi_pcs;
     }
 
     public function validator(): BelongsTo

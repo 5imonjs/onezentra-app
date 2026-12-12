@@ -298,9 +298,8 @@ class OpnameExpiredSessionController extends Controller
         // dengan baris di detail (label batch, acuan, konteks terima, dll).
         $batches = $session->items->map->batch->filter()->unique('id')->values();
         [$byReceiving, $bySj, $adjustments] = $this->itemLookups($batches);
-        $byBatchNumber = $this->batchesByNumber($session->items);
         $items = $session->items
-            ->map(fn (OpnameExpiredSessionItem $item): array => $this->itemPayload($item, $session, $byReceiving, $bySj, $adjustments, $byBatchNumber))
+            ->map(fn (OpnameExpiredSessionItem $item): array => $this->itemPayload($item, $session, $byReceiving, $bySj, $adjustments))
             ->all();
 
         // Bangun envelope dari atribut saja: toArray() akan menyusun ulang
@@ -425,12 +424,11 @@ class OpnameExpiredSessionController extends Controller
         $item->refresh()->load(['wave', 'batch']);
         $batches = collect([$item->batch])->filter()->values();
         [$byReceiving, $bySj, $adjustments] = $this->itemLookups($batches);
-        $byBatchNumber = $this->batchesByNumber(collect([$item]));
 
         return response()->json([
             'message' => "Baris terhitung ({$result['batches_issued']} label diterbitkan).",
             'data' => array_merge($result, [
-                'item' => $this->itemPayload($item, $session, $byReceiving, $bySj, $adjustments, $byBatchNumber),
+                'item' => $this->itemPayload($item, $session, $byReceiving, $bySj, $adjustments),
                 'session' => $this->sessionSummary($session),
             ]),
         ]);
@@ -725,26 +723,6 @@ class OpnameExpiredSessionController extends Controller
     }
 
     /**
-     * Peta batch_number → Batch untuk baris carried yang tidak punya relasi
-     * `batch_id`. Satu query untuk semua sesi, bukan N+1 per baris export.
-     *
-     * @param  Collection<int, OpnameExpiredSessionItem>  $items
-     * @return Collection<string, Batch>
-     */
-    private function batchesByNumber(Collection $items): Collection
-    {
-        $numbers = $items
-            ->flatMap(fn (OpnameExpiredSessionItem $item): array => $item->wave?->batch_numbers ?? [])
-            ->filter()
-            ->unique()
-            ->values();
-
-        return $numbers->isEmpty()
-            ? collect()
-            : Batch::query()->whereIn('batch_number', $numbers->all())->get()->keyBy('batch_number');
-    }
-
-    /**
      * Muat sumber qty acuan untuk sekumpulan batch dalam tiga query, bukan
      * satu query per baris. `receiving` ikut eager-loaded karena accessor
      * tanggal_penerimaan jatuh ke sana untuk baris validasi SJ tanpa tanggal
@@ -781,7 +759,6 @@ class OpnameExpiredSessionController extends Controller
      * @param  Collection<int, ReceivingItem>  $byReceiving
      * @param  Collection<int, ReceivingItem>  $bySj
      * @param  Collection<int, object>  $adjustments
-     * @param  Collection<string, Batch>  $byBatchNumber
      * @return array<string, mixed>
      */
     private function itemPayload(
@@ -790,7 +767,6 @@ class OpnameExpiredSessionController extends Controller
         Collection $byReceiving,
         Collection $bySj,
         Collection $adjustments,
-        Collection $byBatchNumber,
     ): array {
         $source = $item->batch
             ? ($item->batch->receiving_item_id
@@ -804,26 +780,6 @@ class OpnameExpiredSessionController extends Controller
         $tanggalTerima = is_string($tanggalTerima)
             ? substr($tanggalTerima, 0, 10)
             : $tanggalTerima?->toDateString();
-
-        // Baris carried (stok bawaan minggu lalu tanpa ledger batch baru)
-        // tidak punya sumber; tanggal terima tetap bisa diambil dari wave agar
-        // export sesi tidak menampilkan kolom kosong tanpa alasan.
-        $tanggalTerima ??= $item->wave?->tanggal_penerimaan?->toDateString();
-
-        // Identitas batch untuk export sesi: batch fisik bila ada, selain itu
-        // nomor batch yang tercatat di wave (carried stock). Barcode ikut
-        // dicari lewat nomor batch agar kolom export tidak kosong.
-        $batchNumbers = $item->wave?->batch_numbers ?? [];
-        $batchNumber = $item->batch?->batch_number
-            ?? ($batchNumbers !== [] ? implode(', ', $batchNumbers) : null);
-
-        $barcodeLabel = $item->batch?->barcode_label;
-        if ($barcodeLabel === null && $batchNumbers !== []) {
-            $barcodeLabel = collect($batchNumbers)
-                ->map(fn (string $number): ?string => $byBatchNumber[$number]?->barcode_label)
-                ->filter()
-                ->implode(', ') ?: null;
-        }
 
         $diterimaMingguIni = false;
         if ($tanggalTerima !== null && $session->week_start && $session->week_end) {
@@ -871,10 +827,6 @@ class OpnameExpiredSessionController extends Controller
             'expected_pcs' => $expectedPcs,
             'snapshot_frozen' => $item->qty_sistem_crt !== null,
             'tanggal_penerimaan' => $tanggalTerima,
-            // Kolom eksplisit untuk export: jangan biarkan user menebak
-            // apakah batch/barcode/tanggal memang tidak ada atau rusak.
-            'batch_number' => $batchNumber,
-            'barcode_label' => $barcodeLabel,
             'condition_terima' => $source?->condition,
             'selisih_terima' => $source
                 ? (float) $source->actual_qty - (float) $source->expected_qty
