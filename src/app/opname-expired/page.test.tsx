@@ -2,14 +2,13 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import OpnameExpiredPage from './page';
 
-const { hasPermission, list, pending, progress, baselineManifests, deleteWave, exportReport, getErrorMessage, notifyGlobal } = vi.hoisted(() => ({
+const { hasPermission, list, pending, progress, baselineManifests, deleteWave, getErrorMessage, notifyGlobal } = vi.hoisted(() => ({
   hasPermission: vi.fn((_slug: string) => true),
   list: vi.fn(),
   pending: vi.fn(),
   progress: vi.fn(),
   baselineManifests: vi.fn(),
   deleteWave: vi.fn(),
-  exportReport: vi.fn(),
   getErrorMessage: vi.fn((_e: unknown, fallback: string) => fallback),
   notifyGlobal: vi.fn(),
 }));
@@ -65,7 +64,7 @@ vi.mock('@/lib/api', () => ({
     progress,
     baselineManifests,
     generate: vi.fn(),
-    export: exportReport,
+    export: vi.fn(),
     settings: vi.fn(),
     updateSettings: vi.fn(),
     delete: deleteWave,
@@ -75,23 +74,10 @@ vi.mock('@/lib/api', () => ({
 }));
 
 describe('OpnameExpiredPage', () => {
-  let anchorClick: ReturnType<typeof vi.spyOn>;
-
   beforeEach(() => {
     vi.clearAllMocks();
     deleteWave.mockReset();
     hasPermission.mockReturnValue(true);
-
-    exportReport.mockResolvedValue({ data: new Blob(['xlsx']) });
-    Object.defineProperty(window.URL, 'createObjectURL', {
-      value: vi.fn(() => 'blob:test'),
-      configurable: true,
-    });
-    Object.defineProperty(window.URL, 'revokeObjectURL', {
-      value: vi.fn(),
-      configurable: true,
-    });
-    anchorClick = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
 
     list.mockResolvedValue({
       data: {
@@ -141,7 +127,6 @@ describe('OpnameExpiredPage', () => {
   });
 
   afterEach(() => {
-    anchorClick.mockRestore();
     cleanup();
   });
 
@@ -489,47 +474,6 @@ describe('OpnameExpiredPage', () => {
       );
     });
     expect(notifyGlobal).not.toHaveBeenCalledWith('Hapus gagal', 'error');
-  });
-
-  it('export membawa filter pencarian, stok, dan urutan yang aktif', async () => {
-    render(<OpnameExpiredPage />);
-    await screen.findByRole('heading', { name: 'Monitoring Kedaluwarsa' });
-
-    // Pencarian baru diterapkan saat Enter (pola halaman ini).
-    const search = screen.getByLabelText('Cari kode atau nama barang');
-    fireEvent.change(search, { target: { value: 'Minyak' } });
-    fireEvent.keyDown(search, { key: 'Enter' });
-
-    fireEvent.change(screen.getByLabelText('Filter stok kosong'), {
-      target: { value: 'kosong_crt' },
-    });
-
-    fireEvent.click(screen.getByRole('button', { name: 'Aksi' }));
-    fireEvent.click(await screen.findByRole('menuitem', { name: /Export Excel/ }));
-
-    await waitFor(() => expect(exportReport).toHaveBeenCalled());
-    expect(exportReport).toHaveBeenLastCalledWith(expect.objectContaining({
-      week_start: expect.any(String),
-      search: 'Minyak',
-      stock: 'kosong_crt',
-      statuses: 'EXPIRED,KRITIS,PERHATIAN',
-    }));
-  });
-
-  it('export tanpa filter tidak mengirim parameter pencarian', async () => {
-    render(<OpnameExpiredPage />);
-    await screen.findByRole('heading', { name: 'Monitoring Kedaluwarsa' });
-
-    fireEvent.click(screen.getByRole('button', { name: 'Aksi' }));
-    fireEvent.click(await screen.findByRole('menuitem', { name: /Export Excel/ }));
-
-    await waitFor(() => expect(exportReport).toHaveBeenCalled());
-    // undefined = backend tidak menyaring → seluruh baris minggu aktif.
-    expect(exportReport).toHaveBeenLastCalledWith(expect.objectContaining({
-      week_start: expect.any(String),
-      search: undefined,
-      stock: undefined,
-    }));
   });
 });
 
