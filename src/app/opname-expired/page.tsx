@@ -731,7 +731,19 @@ export default function OpnameExpiredPage() {
 
   const handleExport = async () => {
     try {
-      const res = await opnameExpired.export({ week_start: weekStart, statuses: tabStatuses?.join(',') || undefined, source: sourceFilter || undefined, kode_depo: depoFilter || undefined });
+      // Export wajib membawa SELURUH filter aktif (pencarian, tab status,
+      // asal data, stok, depo, dan urutan). Tanpa filter, backend mengambil
+      // semua baris — jadi "cari lalu export" hanya mengunduh hasil cari.
+      const res = await opnameExpired.export({
+        week_start: weekStart,
+        search: searchApply || undefined,
+        statuses: tabStatuses?.join(',') || undefined,
+        source: sourceFilter || undefined,
+        stock: stockFilter || undefined,
+        kode_depo: depoFilter || undefined,
+        sort_by: sort.key || undefined,
+        sort_dir: sort.key ? sort.dir : undefined,
+      });
       const url = window.URL.createObjectURL(new Blob([res.data]));
       const link = document.createElement('a');
       link.href = url;
