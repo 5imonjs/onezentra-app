@@ -1627,13 +1627,22 @@ class _VerifySheetState extends State<_VerifySheet> {
                             flex: 2,
                             child: _QtyStepper(
                               fieldKey: const Key('verify_qty_pcs'),
-                              label: 'Qty (PCS)',
+                              label: 'Qty PCS (lepas)',
                               controller: _qtyPcs,
                               onChanged: (_) => setState(() {}),
                               onStep: (step) => _stepQty(_qtyPcs, step),
                             ),
                           ),
                         ],
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        'CRT = karton utuh. PCS = keping lepas di luar karton. '
+                        'Total keping dihitung sistem dari CRT × konversi + PCS lepas.',
+                        style: GoogleFonts.roboto(
+                          fontSize: 11,
+                          color: colors.textMuted,
+                        ),
                       ),
                       const SizedBox(height: 12),
                       _buildComparisonCard(
@@ -1765,7 +1774,7 @@ class _VerifySheetState extends State<_VerifySheet> {
               label: 'ACUAN',
               value:
                   '${_formatQty(item.expectedCrt)} CRT'
-                  '${item.expectedPcs != null ? ' · ${_formatQty(item.expectedPcs)} PCS' : ''}',
+                  '${item.expectedPcs != null ? ' · ${_formatQty(item.expectedPcs)} PCS lepas' : ''}',
               color: colors.textSecondary,
             ),
             _SheetMetric(
@@ -1899,7 +1908,7 @@ class _VerifySheetState extends State<_VerifySheet> {
                 label: 'ACUAN SISTEM',
                 value:
                     '${_formatQty(item.expectedCrt)} CRT'
-                    '${item.expectedPcs != null ? ' · ${_formatQty(item.expectedPcs)} PCS' : ''}',
+                    '${item.expectedPcs != null ? ' · ${_formatQty(item.expectedPcs)} PCS lepas' : ''}',
                 color: colors.foreground,
               ),
             ),

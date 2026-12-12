@@ -105,7 +105,7 @@ function sessionResultsCsv(detail: SessionDetail): string {
   const header = [
     'id', 'kode_barang', 'nama_barang', 'batch_number', 'barcode_label',
     'tanggal_penerimaan', 'tanggal_kedaluwarsa', 'status_wave',
-    'qty_acuan_crt', 'qty_acuan_pcs', 'qty_fisik_crt', 'qty_fisik_pcs', 'selisih_crt',
+    'qty_acuan_crt', 'qty_acuan_pcs', 'qty_fisik_crt', 'qty_fisik_pcs', 'selisih_crt', 'selisih_pcs',
     'condition', 'disposition', 'notes',
     'verified_at', 'verified_via', 'verified_by',
   ];
@@ -115,6 +115,7 @@ function sessionResultsCsv(detail: SessionDetail): string {
     const fisikCrt = it.qty_fisik_crt;
     const fisikPcs = it.qty_fisik_pcs;
     const selisihCrt = acuanCrt != null && fisikCrt != null ? fisikCrt - acuanCrt : null;
+    const selisihPcs = acuanPcs != null && fisikPcs != null ? fisikPcs - acuanPcs : null;
     return [
       it.id,
       it.wave?.kode_barang ?? '',
@@ -124,7 +125,7 @@ function sessionResultsCsv(detail: SessionDetail): string {
       it.tanggal_penerimaan ?? '',
       it.wave ? fmtDate(it.wave.expired_date_ini) : '',
       it.wave?.status_ini ?? '',
-      acuanCrt, acuanPcs, fisikCrt, fisikPcs, selisihCrt,
+      acuanCrt, acuanPcs, fisikCrt, fisikPcs, selisihCrt, selisihPcs,
       it.condition ?? '', it.disposition ?? '', it.notes ?? '',
       it.verified_at ?? '', it.verified_via ?? '', it.verified_by ?? '',
     ];
@@ -645,7 +646,7 @@ export function SessionDetailModal({ sessionId, detail, detailLoading, progress,
                                   : <span className="text-xs font-bold text-amber-700 bg-amber-50 px-2 py-0.5 rounded-md">Belum</span>}
                                 {!isCounted && showExpected && expectedCrt != null && (
                                   <span className="mt-1 block text-[11px] text-muted-foreground">
-                                    Acuan {expectedCrt} CRT{expectedPcs != null ? ` / ${expectedPcs} PCS` : ''}
+                                    Acuan {expectedCrt} CRT{expectedPcs != null ? ` / ${expectedPcs} PCS lepas` : ''}
                                   </span>
                                 )}
                               </td>
@@ -653,9 +654,9 @@ export function SessionDetailModal({ sessionId, detail, detailLoading, progress,
                                 {isCounted && expectedCrt != null ? (
                                   <div className="space-y-0.5">
                                     <span className="block text-foreground">
-                                      Fisik {it.qty_fisik_crt} CRT{it.qty_fisik_pcs != null ? ` / ${it.qty_fisik_pcs} PCS` : ''}{it.condition ? ` · ${it.condition}` : ''}
+                                      Fisik {it.qty_fisik_crt} CRT{it.qty_fisik_pcs != null ? ` / ${it.qty_fisik_pcs} PCS lepas` : ''}{it.condition ? ` · ${it.condition}` : ''}
                                     </span>
-                                    <span className="block text-muted-foreground">Acuan {expectedCrt} CRT{expectedPcs != null ? ` / ${expectedPcs} PCS` : ''}</span>
+                                    <span className="block text-muted-foreground">Acuan {expectedCrt} CRT{expectedPcs != null ? ` / ${expectedPcs} PCS lepas` : ''}</span>
                                     <span className={`block ${diffCrt === 0 ? 'text-muted-foreground' : diffCrt != null && diffCrt < 0 ? 'text-red-600 font-semibold' : diffCrt != null ? 'text-emerald-600 font-semibold' : ''}`}>
                                       {diffCrt === 0 ? 'Sesuai' : diffCrt != null ? (diffCrt < 0 ? `Selisih ${diffCrt}` : `Selisih +${diffCrt}`) : ''}
                                     </span>
@@ -737,7 +738,7 @@ export function SessionDetailModal({ sessionId, detail, detailLoading, progress,
                                 <td colSpan={6} className="px-4 py-3">
                                   {showExpected && expectedCrt != null && (
                                     <p className="text-xs text-muted-foreground">
-                                      Acuan sistem: {expectedCrt} CRT{expectedPcs != null ? ` / ${expectedPcs} PCS` : ''}
+                                      Acuan sistem: {expectedCrt} CRT{expectedPcs != null ? ` / ${expectedPcs} PCS lepas` : ''}
                                     </p>
                                   )}
                                   <div className="flex items-center gap-2 text-xs">
@@ -750,7 +751,7 @@ export function SessionDetailModal({ sessionId, detail, detailLoading, progress,
                                       <input id={`vf-crt-${it.id}`} min="0" step="1" type="number" value={forms[it.id]?.qty_fisik_crt || ''} onChange={(e) => setForm(it.id, { qty_fisik_crt: e.target.value })} className="input-field text-sm" />
                                     </div>
                                     <div>
-                                      <label htmlFor={`vf-pcs-${it.id}`} className="block text-[11px] font-semibold text-muted-foreground mb-1">Fisik PCS</label>
+                                      <label htmlFor={`vf-pcs-${it.id}`} className="block text-[11px] font-semibold text-muted-foreground mb-1">Fisik PCS (lepas)</label>
                                       <input id={`vf-pcs-${it.id}`} min="0" step="1" type="number" value={forms[it.id]?.qty_fisik_pcs || ''} onChange={(e) => setForm(it.id, { qty_fisik_pcs: e.target.value })} className="input-field text-sm" />
                                     </div>
                                     <div>
@@ -765,6 +766,9 @@ export function SessionDetailModal({ sessionId, detail, detailLoading, progress,
                                     </div>
                                     <button onClick={() => verify(it)} disabled={busy} className="btn-primary text-sm disabled:opacity-50">Simpan Hitungan</button>
                                   </div>
+                                  <p className="mt-1.5 text-[10px] leading-relaxed text-muted-foreground">
+                                    Isi CRT/ball dengan jumlah karton utuh, PCS dengan keping lepas di luar karton. Total keping dihitung sistem dari CRT × konversi + PCS lepas.
+                                  </p>
                                 </td>
                               </tr>
                             )}

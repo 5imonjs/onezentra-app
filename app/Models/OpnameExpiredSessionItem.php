@@ -7,6 +7,12 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class OpnameExpiredSessionItem extends Model
 {
+    /*
+     * `qty_fisik_pcs` / `qty_sistem_pcs` = keping LEPAS di luar karton.
+     * Total keping dibentuk di `OpnameExpiredService::applyApprovedCorrections()`
+     * dari `CRT × conversion_factor + PCS lepas`.
+     */
+
     /**
      * Disposisi tindak lanjut per batch (keputusan yang memanggil approve):
      * - LANJUT   : barang tetap berputar (FEFO) — status memungkinkan.

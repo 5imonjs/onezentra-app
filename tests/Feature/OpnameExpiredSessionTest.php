@@ -123,6 +123,23 @@ class OpnameExpiredSessionTest extends TestCase
     }
 
     /**
+     * @param  array<int, int>  $waveIds
+     */
+    private function makeSessionWithWaves(array $waveIds): OpnameExpiredSession
+    {
+        Sanctum::actingAs($this->supervisor);
+        $res = $this->postJson('/api/v1/opname-sessions', [
+            'week_start' => '2026-09-07',
+            'kode_depo' => 'DPO',
+            'nama_depo' => 'Depo Test',
+            'assigned_to' => $this->field->id,
+            'wave_ids' => $waveIds,
+        ])->assertCreated();
+
+        return OpnameExpiredSession::findOrFail($res->json('data.id'));
+    }
+
+    /**
      * Sesi sudah dimulai dan kedua item dihitung — kandidat siap divalidasi.
      */
     private function countedSession(): OpnameExpiredSession
@@ -398,6 +415,105 @@ class OpnameExpiredSessionTest extends TestCase
         $wave->refresh();
         $this->assertEquals(-102, (float) $wave->qty_koreksi_crt);
         $this->assertEquals(0, $wave->effectiveCrt(), 'Stok habis harus 0, bukan minus.');
+    }
+
+    public function test_koreksi_pcs_menggabungkan_karton_utuh_dan_keping_lepas(): void
+    {
+        // Satu baris = 25 karton @120 PCS = 3000 PCS. Petugas menghitung
+        // fisik 100 karton + 20 keping lepas → total 12020 PCS, bukan 20.
+        $receivingItem = ReceivingItem::create([
+            'source' => 'IMPORT_MANUAL',
+            'kode_barang' => 'B-LOOSE-01',
+            'nama_barang' => 'Produk Keping Lepas',
+            'actual_qty' => 25,
+            'expected_qty' => 25,
+            'qty_pcs' => 3000,
+            'conversion_factor' => 120,
+            'satuan' => 'CRT',
+            'expired_date' => '2027-02-01',
+            'tanggal_penerimaan' => '2026-09-09',
+            'kode_depo' => 'DPO',
+            'nama_depo' => 'Depo Test',
+            'condition' => 'FISIK_BAGUS',
+        ]);
+        Batch::issueForReceivingItem($receivingItem);
+
+        app(OpnameExpiredService::class)->generate();
+
+        $wave = OpnameExpiredWave::where('kode_barang', 'B-LOOSE-01')->firstOrFail();
+        $this->assertEquals(25, (float) $wave->qty_ini_crt);
+        $this->assertEquals(3000, (float) $wave->qty_ini_pcs);
+
+        Sanctum::actingAs($this->supervisor);
+        $sessionId = $this->postJson('/api/v1/opname-sessions', [
+            'week_start' => '2026-09-07',
+            'kode_depo' => 'DPO',
+            'nama_depo' => 'Depo Test',
+            'assigned_to' => $this->field->id,
+            'wave_ids' => [$wave->id],
+        ])->assertCreated()->json('data.id');
+
+        Sanctum::actingAs($this->field);
+        $this->postJson("/api/v1/opname-sessions/{$sessionId}/start")->assertOk();
+
+        $payload = collect($this->getJson("/api/v1/opname-sessions/{$sessionId}")
+            ->assertOk()->json('data.items'))->first();
+        $this->assertEquals(25, (float) $payload['expected_crt']);
+        $this->assertEquals(0, (float) $payload['expected_pcs'], 'Acuan PCS adalah keping lepas, bukan total 3000.');
+        $this->assertEquals(3000, (float) $payload['expected_total_pcs']);
+
+        $item = OpnameExpiredSessionItem::where('session_id', $sessionId)->firstOrFail();
+        $this->postJson("/api/v1/opname-sessions/{$sessionId}/items/{$item->id}", [
+            'qty_fisik_crt' => 100,
+            'qty_fisik_pcs' => 20,
+            'identified_via' => 'scan',
+            'condition' => 'FISIK_BAGUS',
+            'disposition' => 'LANJUT',
+        ])->assertOk();
+
+        Sanctum::actingAs($this->approver);
+        $this->postJson("/api/v1/opname-sessions/{$sessionId}/approve")->assertOk();
+
+        $wave->refresh();
+        $this->assertEquals(100, $wave->effectiveCrt());
+        $this->assertEquals(12020, $wave->effectivePcs());
+        $this->assertEquals(75, (float) $wave->qty_koreksi_crt);
+        $this->assertEquals(9020, (float) $wave->qty_koreksi_pcs);
+
+        $adjustment = OpnameExpiredAdjustment::where('wave_id', $wave->id)->firstOrFail();
+        $this->assertEquals(3000, (float) $adjustment->expected_pcs);
+        $this->assertEquals(12020, (float) $adjustment->physical_pcs);
+        $this->assertEquals(9020, (float) $adjustment->qty_pcs);
+        $this->assertSame($receivingItem->id, (int) $adjustment->receiving_item_id);
+    }
+
+    public function test_tanpa_faktor_konversi_pcs_dipakai_apa_adanya(): void
+    {
+        $this->receipt('B-NOFAC-01', 10, '2027-02-01');
+
+        app(OpnameExpiredService::class)->generate();
+
+        $wave = OpnameExpiredWave::where('kode_barang', 'B-NOFAC-01')->firstOrFail();
+        $session = $this->makeSessionWithWaves([$wave->id]);
+
+        Sanctum::actingAs($this->field);
+        $this->postJson("/api/v1/opname-sessions/{$session->id}/start")->assertOk();
+
+        $item = $session->items()->firstOrFail();
+        $this->postJson("/api/v1/opname-sessions/{$session->id}/items/{$item->id}", [
+            'qty_fisik_crt' => 8,
+            'qty_fisik_pcs' => 3,
+            'identified_via' => 'scan',
+            'condition' => 'FISIK_BAGUS',
+            'disposition' => 'LANJUT',
+        ])->assertOk();
+
+        Sanctum::actingAs($this->approver);
+        $this->postJson("/api/v1/opname-sessions/{$session->id}/approve")->assertOk();
+
+        $wave->refresh();
+        $this->assertEquals(8, $wave->effectiveCrt());
+        $this->assertEquals(3, $wave->effectivePcs());
     }
 
     public function test_mark_complete_sends_input_completed_email_to_recipients(): void
