@@ -28,8 +28,8 @@ class OpnameExpiredExport implements FromQuery, ShouldAutoSize, WithColumnFormat
         return [
             'Depo',
             'Kode Barang',
-            'Nama Barang Old',
             'Nama Barang New',
+            'Nama Barang Old',
             'Minggu',
             'Tanggal Penerimaan',
             'Qty Efektif (CRT/ZAK)',
@@ -50,13 +50,13 @@ class OpnameExpiredExport implements FromQuery, ShouldAutoSize, WithColumnFormat
 
     public function map($wave): array
     {
-        [$namaOld, $namaNew] = $this->splitNamaBarang($wave->nama_barang);
+        [$namaNew, $namaOld] = $this->splitNamaBarang($wave->nama_barang);
 
         return [
             $wave->kode_depo,
             $wave->kode_barang,
-            $namaOld,
             $namaNew,
+            $namaOld,
             $this->minggu($wave->week_start),
             // Wave lama (import/tak-pernah di-scan) belum punya
             // `tanggal_penerimaan` — fallback ke validated_at/created_at agar
@@ -89,11 +89,12 @@ class OpnameExpiredExport implements FromQuery, ShouldAutoSize, WithColumnFormat
     }
 
     /**
-     * Pisah string nama mentah "OLD/NEW-Deskripsi" menjadi dua kolom:
-     * Old = sebelum "/", New = antara "/" dan "-". Baris tanpa "/" (nama
-     * pendek hasil scan) masuk Old utuh, New "-".
+     * Pisah string nama mentah "NEW/OLD-Deskripsi" menjadi dua kolom:
+     * New = sebelum "/" (nama produk baru, di depan), Old = antara "/"
+     * dan "-" (deskripsi setelah "-" tidak ikut). Baris tanpa "/" (nama
+     * pendek hasil scan) masuk New utuh, Old "-".
      *
-     * @return array{0: string, 1: string}
+     * @return array{0: string, 1: string} [new, old]
      */
     private function splitNamaBarang(?string $nama): array
     {
@@ -109,12 +110,12 @@ class OpnameExpiredExport implements FromQuery, ShouldAutoSize, WithColumnFormat
             return [$nama, '-'];
         }
 
-        $old = trim(substr($nama, 0, $slash));
+        $new = trim(substr($nama, 0, $slash));
         $rest = substr($nama, $slash + 1);
         $dash = strpos($rest, '-');
-        $new = trim($dash === false ? $rest : substr($rest, 0, $dash));
+        $old = trim($dash === false ? $rest : substr($rest, 0, $dash));
 
-        return [$old === '' ? '-' : $old, $new === '' ? '-' : $new];
+        return [$new === '' ? '-' : $new, $old === '' ? '-' : $old];
     }
 
     private function minggu(mixed $weekStart): string

@@ -604,9 +604,9 @@ class OpnameExpiredTest extends TestCase
 
     public function test_export_memisahkan_nama_old_new_dan_format_tanggal(): void
     {
-        // Nama mentah "OLD/NEW-Deskripsi" dipisah dua kolom; nama pendek
-        // tanpa "/" masuk Old utuh. Minggu dd/mm/yyyy, Tanggal Penerimaan
-        // tepat setelah Minggu, dan kolom terakhir = timestamp checker.
+        // Nama mentah "NEW/OLD-Deskripsi" dipisah dua kolom (New di depan);
+        // nama pendek tanpa "/" masuk New utuh. Minggu dd/mm/yyyy, Tanggal
+        // Penerimaan tepat setelah Minggu, kolom terakhir = timestamp checker.
         $this->receipt('B-SPLIT-01', 'GRKJB7/ORJM-Garuda Rosta Kacang Panggang Jagung Bakar', 10, '2027-01-01', '2026-09-09', 10);
         $this->receipt('B-SPLIT-02', 'GUMJB2', 10, '2027-01-01', '2026-09-09', 10);
         app(OpnameExpiredService::class)->generate();
@@ -626,8 +626,8 @@ class OpnameExpiredTest extends TestCase
             @unlink($temp);
         }
 
-        $this->assertSame('Nama Barang Old', $rows[0][2]);
-        $this->assertSame('Nama Barang New', $rows[0][3]);
+        $this->assertSame('Nama Barang New', $rows[0][2]);
+        $this->assertSame('Nama Barang Old', $rows[0][3]);
         $this->assertSame('Minggu', $rows[0][4]);
         $this->assertSame('Tanggal Penerimaan', $rows[0][5]);
         $this->assertSame('Tanggal Report Checker', $rows[0][18]);
@@ -636,15 +636,15 @@ class OpnameExpiredTest extends TestCase
 
         $split = $byKode->get('B-SPLIT-01');
         $this->assertNotNull($split);
-        $this->assertSame('GRKJB7', $split[2]);
-        $this->assertSame('ORJM', $split[3]);
+        $this->assertSame('GRKJB7', $split[2], 'New = sebelum "/" (di depan).');
+        $this->assertSame('ORJM', $split[3], 'Old = antara "/" dan "-".');
         $this->assertSame('07/09/2026', $split[4]);
         $this->assertSame('09-09-2026', $split[5]);
         $this->assertSame('10/09/2026 08:30:15', $split[18]);
 
         $short = $byKode->get('B-SPLIT-02');
         $this->assertNotNull($short);
-        $this->assertSame('GUMJB2', $short[2]);
+        $this->assertSame('GUMJB2', $short[2], 'Nama pendek tanpa "/" masuk New.');
         $this->assertSame('-', $short[3]);
     }
 
