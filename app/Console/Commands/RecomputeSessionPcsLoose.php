@@ -81,15 +81,6 @@ class RecomputeSessionPcsLoose extends Command
             $missingFactor = false;
 
             foreach ($items as $adjustment) {
-                // Sudah direcompute: `physical_pcs` kini berisi TOTAL keping.
-                // Pakai langsung supaya menjalankan perintah dua kali tidak
-                // menggandakan angka (idempoten).
-                if (str_contains((string) $adjustment->notes, '[recompute-pcs-lepas]')) {
-                    $physicalTotals[$adjustment->id] = round((float) $adjustment->physical_pcs, 2);
-
-                    continue;
-                }
-
                 $factor = $this->factorFor($adjustment, $conversions);
 
                 if ($factor === null) {

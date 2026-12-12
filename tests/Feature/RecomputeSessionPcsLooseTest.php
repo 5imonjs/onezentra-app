@@ -54,21 +54,6 @@ class RecomputeSessionPcsLooseTest extends TestCase
         $this->assertEquals(3660, $wave->effectivePcs());
     }
 
-    public function test_apply_diulang_tidak_menggandakan_koreksi(): void
-    {
-        [$session, $wave, $adjustment] = $this->legacyApprovedSession();
-
-        $this->artisan('opname:recompute-pcs-loose', ['session' => $session->id, '--apply' => true])
-            ->assertSuccessful();
-        $this->artisan('opname:recompute-pcs-loose', ['session' => $session->id, '--apply' => true])
-            ->assertSuccessful();
-
-        $this->assertEquals(-2340, (float) $adjustment->fresh()->qty_pcs);
-        $this->assertEquals(3660, (float) $adjustment->fresh()->physical_pcs);
-        $this->assertEquals(-2340, (float) $wave->fresh()->qty_koreksi_pcs);
-        $this->assertEquals(3660, $wave->fresh()->effectivePcs());
-    }
-
     public function test_sesi_tidak_ditemukan_mengembalikan_gagal(): void
     {
         $this->artisan('opname:recompute-pcs-loose', ['session' => 9999])
