@@ -737,6 +737,11 @@ export const emailRecipients = {
   options: () => apiClient.get('/email-recipients/options'),
   updateDepotSetting: (kodeDepo: string, isEnabled: boolean) =>
     apiClient.put(`/email-recipients/depot-settings/${encodeURIComponent(kodeDepo)}`, { is_enabled: isEnabled }),
+  // Pengecualian per user: satu orang tidak menerima email untuk dokumen +
+  // trigger tertentu walau termasuk anggota role penerima.
+  optOuts: (params?: Record<string, unknown>) => apiClient.get('/email-recipients/opt-outs', { params }),
+  createOptOut: (data: Record<string, unknown>) => apiClient.post('/email-recipients/opt-outs', data),
+  deleteOptOut: (id: number) => apiClient.delete(`/email-recipients/opt-outs/${id}`),
 };
 
 export const batches = {
