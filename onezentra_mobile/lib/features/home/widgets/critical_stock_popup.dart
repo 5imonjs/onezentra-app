@@ -211,7 +211,9 @@ class _CriticalStockDialog extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(height: 10),
-                    ...summary.items.map((item) => _CriticalStockTile(item: item)),
+                    ...summary.items.map(
+                      (item) => _CriticalStockTile(item: item),
+                    ),
                   ],
                 ),
               ),
@@ -284,10 +286,7 @@ class _CriticalStockTile extends StatelessWidget {
               ),
               const SizedBox(width: 8),
               Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 8,
-                  vertical: 3,
-                ),
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                 decoration: BoxDecoration(
                   color: colors.critical.withValues(alpha: 0.15),
                   borderRadius: BorderRadius.circular(999),

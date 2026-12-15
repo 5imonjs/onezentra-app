@@ -46,7 +46,10 @@ Map<String, dynamic> _payload({int total = 2, bool withItems = true}) => {
       : <dynamic>[],
 };
 
-Future<void> _pump(WidgetTester tester, CriticalStockRepository repository) async {
+Future<void> _pump(
+  WidgetTester tester,
+  CriticalStockRepository repository,
+) async {
   await tester.pumpWidget(
     MaterialApp(
       theme: AppTheme.light,
@@ -105,7 +108,9 @@ void main() {
   testWidgets('kegagalan API tidak mengganggu beranda', (tester) async {
     await _pump(
       tester,
-      CriticalStockRepository(get: (endpoint) async => throw StateError('offline')),
+      CriticalStockRepository(
+        get: (endpoint) async => throw StateError('offline'),
+      ),
     );
 
     expect(find.text('Peringatan Produk Kritis'), findsNothing);

@@ -3,29 +3,32 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:onezentra_mobile/features/home/repositories/critical_stock_repository.dart';
 
 void main() {
-  test('memanggil endpoint /reminders/critical-stock dengan slash depan', () async {
-    String? endpointDipanggil;
-    var repository = CriticalStockRepository(
-      get: (endpoint) async {
-        endpointDipanggil = endpoint;
-        return {
-          'data': {
-            'week_start': '2026-12-07',
-            'total': 0,
-            'depot_count': 0,
-            'total_qty_crt': 0,
-            'items': <dynamic>[],
-          },
-        };
-      },
-    );
+  test(
+    'memanggil endpoint /reminders/critical-stock dengan slash depan',
+    () async {
+      String? endpointDipanggil;
+      var repository = CriticalStockRepository(
+        get: (endpoint) async {
+          endpointDipanggil = endpoint;
+          return {
+            'data': {
+              'week_start': '2026-12-07',
+              'total': 0,
+              'depot_count': 0,
+              'total_qty_crt': 0,
+              'items': <dynamic>[],
+            },
+          };
+        },
+      );
 
-    var summary = await repository.fetch();
+      var summary = await repository.fetch();
 
-    expect(endpointDipanggil, '/reminders/critical-stock');
-    expect(summary.total, 0);
-    expect(summary.hasItems, isFalse);
-  });
+      expect(endpointDipanggil, '/reminders/critical-stock');
+      expect(summary.total, 0);
+      expect(summary.hasItems, isFalse);
+    },
+  );
 
   test('meneruskan filter depo dan mem-parse item', () async {
     String? endpointDipanggil;
