@@ -36,7 +36,7 @@ class EmailOptOutController extends Controller
         }
 
         if ($request->filled('search')) {
-            $pattern = '%'.str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], (string) $request->input('search')).'%';
+            $pattern = $this->likeContains((string) $request->input('search'));
             $query->whereHas('user', fn ($user) => $user->where(function ($q) use ($pattern): void {
                 $q->whereRaw('full_name LIKE ? ESCAPE ?', [$pattern, '\\'])
                     ->orWhereRaw('email LIKE ? ESCAPE ?', [$pattern, '\\']);
