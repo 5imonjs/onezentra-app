@@ -14,6 +14,7 @@ use App\Http\Controllers\Api\V1\DashboardController;
 use App\Http\Controllers\Api\V1\DepoController;
 use App\Http\Controllers\Api\V1\DepotSettingController;
 use App\Http\Controllers\Api\V1\DockController;
+use App\Http\Controllers\Api\V1\EmailOptOutController;
 use App\Http\Controllers\Api\V1\EmailRecipientController;
 use App\Http\Controllers\Api\V1\EmailSettingController;
 use App\Http\Controllers\Api\V1\GateTransactionController;
@@ -413,6 +414,11 @@ Route::prefix('v1')->group(function () {
         // Rute statis wajib sebelum {emailRecipient} agar tidak dibayangi binding model.
         Route::post('/bulk', [EmailRecipientController::class, 'storeBulk'])->middleware('permission:emails.edit');
         Route::get('/options', [EmailRecipientController::class, 'options'])->middleware('permission:emails.view');
+        // Pengecualian per user: mematikan email satu orang tanpa mengubah
+        // baris role/TO/CC yang sudah ada.
+        Route::get('/opt-outs', [EmailOptOutController::class, 'index'])->middleware('permission:emails.view');
+        Route::post('/opt-outs', [EmailOptOutController::class, 'store'])->middleware('permission:emails.edit');
+        Route::delete('/opt-outs/{emailOptOut}', [EmailOptOutController::class, 'destroy'])->middleware('permission:emails.edit');
         Route::put('/depot-settings/{kodeDepo}', [EmailRecipientController::class, 'updateDepotSetting'])->middleware('permission:emails.edit');
         Route::put('/{emailRecipient}', [EmailRecipientController::class, 'update'])->middleware('permission:emails.edit');
         Route::delete('/{emailRecipient}', [EmailRecipientController::class, 'destroy'])->middleware('permission:emails.edit');

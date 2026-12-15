@@ -2,7 +2,10 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import EmailRecipientsPage from './page';
 
-const { hasPermission, list, create, bulk, update, remove, options, updateDepotSetting, notifyGlobal } = vi.hoisted(() => ({
+const {
+  hasPermission, list, create, bulk, update, remove, options, updateDepotSetting,
+  optOuts, createOptOut, deleteOptOut, notifyGlobal,
+} = vi.hoisted(() => ({
   hasPermission: vi.fn((_permission: string): boolean => true),
   list: vi.fn(),
   create: vi.fn(),
@@ -11,6 +14,9 @@ const { hasPermission, list, create, bulk, update, remove, options, updateDepotS
   remove: vi.fn(),
   options: vi.fn(),
   updateDepotSetting: vi.fn(),
+  optOuts: vi.fn(),
+  createOptOut: vi.fn(),
+  deleteOptOut: vi.fn(),
   notifyGlobal: vi.fn(),
 }));
 
@@ -25,7 +31,10 @@ vi.mock('@/store/auth', () => ({
 vi.mock('@/store/globalToast', () => ({ notifyGlobal }));
 
 vi.mock('@/lib/api', () => ({
-  emailRecipients: { list, create, bulk, update, delete: remove, options, updateDepotSetting },
+  emailRecipients: {
+    list, create, bulk, update, delete: remove, options, updateDepotSetting,
+    optOuts, createOptOut, deleteOptOut,
+  },
   getErrorMessage: (_e: unknown, fallback: string) => fallback,
 }));
 
@@ -38,7 +47,7 @@ const optionsPayload = {
     opname_expired: ['reminder', 'critical_reminder'],
   },
   fields: ['TO', 'CC'],
-  users: [],
+  users: [{ id: 7, full_name: 'Budi', email: 'budi@x.test' }],
   roles: [
     { id: 1, name: 'BLC', slug: 'blc' },
     { id: 2, name: 'RFAH', slug: 'rfah' },
@@ -92,6 +101,9 @@ describe('EmailRecipientsPage', () => {
     update.mockResolvedValue({ data: { data: {} } });
     remove.mockResolvedValue({ data: {} });
     updateDepotSetting.mockResolvedValue({ data: {} });
+    optOuts.mockResolvedValue({ data: { data: [] } });
+    createOptOut.mockResolvedValue({ data: {} });
+    deleteOptOut.mockResolvedValue({ data: {} });
   });
 
   afterEach(() => {
@@ -319,5 +331,64 @@ describe('EmailRecipientsPage', () => {
 
     expect(await screen.findByText('Email nonaktif')).toBeInTheDocument();
     expect(screen.getByLabelText('Kirim email untuk depo JKT01')).not.toBeChecked();
+  });
+
+  it('menampilkan pengecualian email beserta dokumen dan triggernya', async () => {
+    optOuts.mockResolvedValue({
+      data: {
+        data: [{
+          id: 5,
+          user_id: 7,
+          document_type: 'sj_ba',
+          trigger: 'reminder',
+          user: { id: 7, full_name: 'Budi', email: 'budi@x.test' },
+        }],
+      },
+    });
+
+    render(<EmailRecipientsPage />);
+
+    expect(await screen.findByText('budi@x.test')).toBeInTheDocument();
+    expect(screen.getByText('Budi')).toBeInTheDocument();
+    expect(screen.getByText('Validasi Dokumen')).toBeInTheDocument();
+    expect(screen.getByText('Pengingat validasi terlambat')).toBeInTheDocument();
+  });
+
+  it('menyimpan pengecualian untuk dokumen + trigger yang dipilih', async () => {
+    render(<EmailRecipientsPage />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Tambah Pengecualian' }));
+    await screen.findByRole('heading', { name: 'Tambah Pengecualian Email' });
+
+    fireEvent.change(screen.getByLabelText('Pengguna'), { target: { value: '7' } });
+    fireEvent.change(screen.getByLabelText('Jenis Dokumen'), { target: { value: 'opname_expired' } });
+    fireEvent.change(screen.getByLabelText('Trigger'), { target: { value: 'critical_reminder' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Simpan' }));
+
+    await waitFor(() => expect(createOptOut).toHaveBeenCalledWith({
+      user_id: 7,
+      document_type: 'opname_expired',
+      trigger: 'critical_reminder',
+    }));
+  });
+
+  it('menghapus pengecualian email', async () => {
+    optOuts.mockResolvedValue({
+      data: {
+        data: [{
+          id: 5,
+          user_id: 7,
+          document_type: 'sj_ba',
+          trigger: 'reminder',
+          user: { id: 7, full_name: 'Budi', email: 'budi@x.test' },
+        }],
+      },
+    });
+
+    render(<EmailRecipientsPage />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Hapus pengecualian Budi' }));
+
+    await waitFor(() => expect(deleteOptOut).toHaveBeenCalledWith(5));
   });
 });

@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Jobs\SendEmailNotification;
 use App\Models\EmailDepotSetting;
 use App\Models\EmailNotificationLog;
+use App\Models\EmailOptOut;
 use App\Models\EmailRecipient;
 use App\Models\EmailSetting;
 use App\Models\Role;
@@ -98,9 +99,13 @@ class EmailNotificationService
             return [];
         }
 
+        // Opt-out dihitung sekali per pasangan dokumen + trigger; dipakai oleh
+        // TO maupun CC agar tidak ada user yang lolos lewat salah satu field.
+        $excludedEmails = EmailOptOut::excludedEmails($documentType, $trigger);
+
         // 1. Try depot-specific recipients first
         if ($kodeDepo) {
-            $emails = $this->resolveByDepot($documentType, $trigger, $field, $kodeDepo, $kodeDepo);
+            $emails = $this->resolveByDepot($documentType, $trigger, $field, $kodeDepo, $kodeDepo, $excludedEmails);
             if (! empty($emails)) {
                 return array_values(array_unique(array_filter($emails)));
             }
@@ -109,7 +114,7 @@ class EmailNotificationService
         // 2. Fallback ke Global (kode_depo = null). Baris Global tetap
         //    di-resolve dengan depo dokumen agar anggota role TIDAK bocor
         //    lintas depo (sebelumnya `null` membuat semua depo menerima).
-        return $this->resolveByDepot($documentType, $trigger, $field, null, $kodeDepo);
+        return $this->resolveByDepot($documentType, $trigger, $field, null, $kodeDepo, $excludedEmails);
     }
 
     /**
@@ -117,8 +122,9 @@ class EmailNotificationService
      *
      * @param  ?string  $rowDepot  Filter baris konfigurasi (null = Global).
      * @param  ?string  $roleDepot  Depo dokumen untuk scoping anggota role.
+     * @param  list<string>  $excludedEmails  Email user yang opt-out untuk trigger ini.
      */
-    private function resolveByDepot(string $documentType, string $trigger, string $field, ?string $rowDepot, ?string $roleDepot): array
+    private function resolveByDepot(string $documentType, string $trigger, string $field, ?string $rowDepot, ?string $roleDepot, array $excludedEmails = []): array
     {
         $emails = [];
 
@@ -145,17 +151,34 @@ class EmailNotificationService
                     : $recipient->resolveRoleEmailsByDepot($roleDepot);
 
                 foreach ($roleEmails as $email) {
-                    $emails[] = $email;
+                    if (! $this->isOptedOut($email, $excludedEmails)) {
+                        $emails[] = $email;
+                    }
                 }
             } else {
                 $email = $recipient->resolveEmail();
-                if ($email) {
+                // Baris bertipe `user` ikut opt-out; alamat email langsung
+                // (recipient_type=email) tetap dikirim karena dikonfigurasi
+                // eksplisit oleh admin, bukan hasil resolusi user.
+                if ($email && ($recipient->recipient_type !== 'user' || ! $this->isOptedOut($email, $excludedEmails))) {
                     $emails[] = $email;
                 }
             }
         }
 
         return array_values(array_unique(array_filter($emails)));
+    }
+
+    /**
+     * @param  list<string>  $excludedEmails
+     */
+    private function isOptedOut(?string $email, array $excludedEmails): bool
+    {
+        if (blank($email) || $excludedEmails === []) {
+            return false;
+        }
+
+        return in_array(mb_strtolower(trim($email)), $excludedEmails, true);
     }
 
     /**

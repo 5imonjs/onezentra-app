@@ -57,6 +57,18 @@ interface RecipientSummary {
   broken_sample: Recipient[];
 }
 
+/** Pengecualian email per user. `document_type`/`trigger` = '*' berarti semua. */
+interface OptOut {
+  id: number;
+  user_id: number;
+  document_type: string;
+  trigger: string;
+  user?: { id: number; full_name: string; email: string };
+}
+
+/** Sentinel backend untuk "semua dokumen / semua trigger". */
+const ALL = '*';
+
 /** Jumlah depo per halaman (paginasi per-depo, bukan per-baris). */
 const PER_PAGE = 8;
 
@@ -233,6 +245,16 @@ export default function EmailRecipientsPage() {
   const [saving, setSaving] = useState(false);
   const [depotSaving, setDepotSaving] = useState<string | null>(null);
 
+  const [optOuts, setOptOuts] = useState<OptOut[]>([]);
+  const [optOutsError, setOptOutsError] = useState<string | null>(null);
+  const [showOptOutForm, setShowOptOutForm] = useState(false);
+  const [optOutForm, setOptOutForm] = useState<{ user_id: number; document_type: string; trigger: string }>({
+    user_id: 0,
+    document_type: '',
+    trigger: '',
+  });
+  const [optOutSaving, setOptOutSaving] = useState(false);
+
   const [deleteTargetId, setDeleteTargetId] = useState<number | null>(null);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const setToast = (payload: { message: string; type: 'success' | 'error' }) => notifyGlobal(payload.message, payload.type);
@@ -273,8 +295,19 @@ export default function EmailRecipientsPage() {
     }
   }, []);
 
+  const loadOptOuts = useCallback(async () => {
+    try {
+      const res = await emailRecipients.optOuts();
+      setOptOuts(res.data.data ?? []);
+      setOptOutsError(null);
+    } catch (e) {
+      setOptOutsError(getErrorMessage(e, 'Gagal memuat pengecualian email.'));
+    }
+  }, []);
+
   useEffect(() => { if (canView) load(); }, [load, canView]);
   useEffect(() => { if (canView) loadOptions(); }, [loadOptions, canView]);
+  useEffect(() => { if (canView) loadOptOuts(); }, [loadOptOuts, canView]);
 
   // Debounce pencarian lalu reset ke halaman pertama.
   useEffect(() => {
@@ -371,6 +404,56 @@ export default function EmailRecipientsPage() {
     } finally {
       setDepotSaving(null);
     }
+  };
+
+  const openOptOutForm = () => {
+    setOptOutForm({
+      user_id: 0,
+      document_type: documentType || '',
+      trigger: triggerFilter || '',
+    });
+    setShowOptOutForm(true);
+  };
+
+  const handleCreateOptOut = async () => {
+    if (!optOutForm.user_id) {
+      setToast({ message: 'Pilih user yang akan dikecualikan', type: 'error' });
+      return;
+    }
+    setOptOutSaving(true);
+    try {
+      await emailRecipients.createOptOut({
+        user_id: optOutForm.user_id,
+        document_type: optOutForm.document_type || null,
+        // Tanpa dokumen, trigger tidak bisa dipersempit (default semua).
+        trigger: optOutForm.document_type ? (optOutForm.trigger || null) : null,
+      });
+      setToast({ message: 'Pengecualian email ditambahkan', type: 'success' });
+      setShowOptOutForm(false);
+      loadOptOuts();
+    } catch (e) {
+      setToast({ message: getErrorMessage(e, 'Gagal menyimpan pengecualian'), type: 'error' });
+    } finally {
+      setOptOutSaving(false);
+    }
+  };
+
+  const handleDeleteOptOut = async (id: number) => {
+    try {
+      await emailRecipients.deleteOptOut(id);
+      setToast({ message: 'Pengecualian email dihapus', type: 'success' });
+      loadOptOuts();
+    } catch (e) {
+      setToast({ message: getErrorMessage(e, 'Gagal menghapus pengecualian'), type: 'error' });
+    }
+  };
+
+  const optOutDocumentLabel = (doc: string): string =>
+    doc === ALL ? 'Semua dokumen' : (docTypeLabel[doc] || doc);
+
+  const optOutTriggerLabel = (o: OptOut): string => {
+    if (o.trigger === ALL) return 'Semua trigger';
+    return o.document_type === ALL ? o.trigger : triggerLabel(o.document_type, o.trigger);
   };
 
   const describe = (r: Recipient): string => {
@@ -725,6 +808,53 @@ export default function EmailRecipientsPage() {
           </div>
         )}
 
+        {/* Pengecualian email per user */}
+        <div className="bg-card rounded-2xl shadow-sm border border-border p-4">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="min-w-0">
+              <p className="text-sm font-bold text-foreground">Pengecualian Email per Pengguna</p>
+              <p className="text-xs text-muted-foreground mt-0.5">
+                User di daftar ini <strong>tidak menerima</strong> email untuk dokumen &amp; trigger yang dipilih, walau
+                termasuk anggota role penerima. Kosongkan dokumen/trigger untuk mengecualikan dari semua email.
+              </p>
+            </div>
+            {canEdit && (
+              <button onClick={openOptOutForm} className="btn-secondary whitespace-nowrap">Tambah Pengecualian</button>
+            )}
+          </div>
+
+          {optOutsError ? (
+            <p className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-xs text-red-600">{optOutsError}</p>
+          ) : optOuts.length === 0 ? (
+            <p className="mt-3 text-xs text-muted-foreground">Belum ada user yang dikecualikan.</p>
+          ) : (
+            <ul className="mt-3 space-y-2">
+              {optOuts.map((o) => (
+                <li key={o.id} className="flex items-start gap-3 rounded-xl border border-border bg-popover p-3">
+                  <div className="flex-1 min-w-0">
+                    <p className="text-sm font-medium text-foreground wrap-break-word">{o.user?.full_name || `User#${o.user_id}`}</p>
+                    <p className="text-xs text-muted-foreground">{o.user?.email || '-'}</p>
+                    <p className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px]">
+                      <span className="rounded-full bg-gray-100 px-2 py-0.5 font-semibold text-foreground">{optOutDocumentLabel(o.document_type)}</span>
+                      <span className="rounded-full bg-gray-100 px-2 py-0.5 text-muted-foreground">{optOutTriggerLabel(o)}</span>
+                    </p>
+                  </div>
+                  {canEdit && (
+                    <button
+                      onClick={() => handleDeleteOptOut(o.id)}
+                      className="p-1.5 rounded-lg text-gray-400 hover:text-red-600 hover:bg-red-50 transition-colors shrink-0"
+                      title="Hapus pengecualian"
+                      aria-label={`Hapus pengecualian ${o.user?.full_name || o.user_id}`}
+                    >
+                      <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5"><path strokeLinecap="round" strokeLinejoin="round" d="M14.74 9l-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 01-2.244 2.077H8.084a2.25 2.25 0 01-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 00-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 013.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 00-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 00-7.5 0" /></svg>
+                    </button>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+
         {/* Paginasi per depo */}
         {meta && meta.last_page > 1 && (
           <nav className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-card px-5 py-3" aria-label="Paginasi depo">
@@ -1005,6 +1135,72 @@ export default function EmailRecipientsPage() {
             </div>
           </div>
         )}
+      </Modal>
+
+      {/* Modal pengecualian per user */}
+      <Modal
+        open={showOptOutForm}
+        onClose={() => setShowOptOutForm(false)}
+        title="Tambah Pengecualian Email"
+        footer={
+          <>
+            <button onClick={() => setShowOptOutForm(false)} className="btn-secondary">Batal</button>
+            <button onClick={handleCreateOptOut} disabled={optOutSaving} className="btn-primary disabled:opacity-50">
+              {optOutSaving ? 'Menyimpan...' : 'Simpan'}
+            </button>
+          </>
+        }
+      >
+        <div className="space-y-4">
+          <div>
+            <label htmlFor="oo-user" className="block text-xs font-medium text-muted-foreground mb-1">Pengguna</label>
+            <select
+              id="oo-user"
+              value={optOutForm.user_id}
+              onChange={(e) => setOptOutForm({ ...optOutForm, user_id: parseInt(e.target.value) || 0 })}
+              className="select-field"
+            >
+              <option value={0}>Pilih user...</option>
+              {options.users.map((u) => <option key={u.id} value={u.id}>{u.full_name} ({u.email})</option>)}
+            </select>
+          </div>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div>
+              <label htmlFor="oo-doc" className="block text-xs font-medium text-muted-foreground mb-1">Jenis Dokumen</label>
+              <select
+                id="oo-doc"
+                value={optOutForm.document_type}
+                onChange={(e) => setOptOutForm({ ...optOutForm, document_type: e.target.value, trigger: '' })}
+                className="select-field"
+              >
+                <option value="">Semua dokumen</option>
+                {(options.document_types || []).map((t) => (
+                  <option key={t} value={t}>{docTypeLabel[t] || t}</option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label htmlFor="oo-trigger" className="block text-xs font-medium text-muted-foreground mb-1">Trigger</label>
+              <select
+                id="oo-trigger"
+                value={optOutForm.trigger}
+                disabled={!optOutForm.document_type}
+                onChange={(e) => setOptOutForm({ ...optOutForm, trigger: e.target.value })}
+                className="select-field disabled:opacity-60"
+              >
+                <option value="">Semua trigger</option>
+                {optOutForm.document_type && (options.document_type_triggers?.[optOutForm.document_type] || []).map((t) => (
+                  <option key={t} value={t}>{triggerLabel(optOutForm.document_type, t)}</option>
+                ))}
+              </select>
+            </div>
+          </div>
+          <p className="text-xs text-muted-foreground bg-popover rounded-lg px-3 py-2">
+            Contoh: pilih <strong>Validasi Dokumen</strong> + <strong>Pengingat validasi terlambat</strong> agar user tetap
+            menerima email lainnya, tetapi tidak menerima email pengingat tersebut. Pengecualian hanya memengaruhi penerima
+            hasil role/pengguna — alamat email langsung yang diisi admin tetap dikirimi.
+          </p>
+        </div>
       </Modal>
 
       <ConfirmDialog open={showDeleteConfirm} onClose={() => { setShowDeleteConfirm(false); setDeleteTargetId(null); }} onConfirm={confirmDelete} title="Hapus Penerima Email" message="Yakin ingin menghapus penerima email ini?" confirmLabel="Hapus" variant="danger" />
