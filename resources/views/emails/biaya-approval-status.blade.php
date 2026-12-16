@@ -2,8 +2,8 @@
 <html>
 <body style="font-family: Arial, Helvetica, sans-serif; color: #1f2937; line-height: 1.5;">
     <div style="max-width: 640px; margin: 0 auto; border: 1px solid #e5e7eb; border-radius: 12px; overflow: hidden;">
-        <div style="background: linear-gradient(to right, #111827, #1f2937); padding: 24px; color: #fff;">
-            <h1 style="margin: 0; font-size: 20px;">Pengajuan {{ $moduleLabel }} {{ $subjectLabel }}</h1>
+        <div style="background-color: #111827; background-image: linear-gradient(to right, #111827, #1f2937); padding: 24px; color: #ffffff;">
+            <h1 style="margin: 0; font-size: 20px; color: #ffffff;">Pengajuan {{ $moduleLabel }} {{ $subjectLabel }}</h1>
             <p style="margin: 4px 0 0; color: #9ca3af; font-size: 13px;">ONEZENTRA Warehouse Management</p>
         </div>
         <div style="padding: 24px;">

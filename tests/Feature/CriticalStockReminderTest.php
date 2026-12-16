@@ -133,6 +133,8 @@ class CriticalStockReminderTest extends TestCase
 
         $html = (string) Mail::sent(CriticalStockNotification::class)->first()->render();
         $this->assertStringContainsString('Pengingat Produk Kritis', $html);
+        $this->assertStringContainsString('background-color: #7c2d12', $html);
+        $this->assertStringContainsString('h1 style="margin: 0; font-size: 20px; color: #ffffff;"', $html);
         $this->assertStringContainsString('A-KRITIS', $html);
         $this->assertStringNotContainsString('A-EXPIRED', $html);
         $this->assertStringContainsString('07/12/2026 s/d 13/12/2026', $html);

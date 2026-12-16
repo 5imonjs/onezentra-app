@@ -7,8 +7,8 @@
                 ? \Illuminate\Support\Carbon::parse($value)->format('d/m/Y')
                 : '-';
         @endphp
-        <div style="background: linear-gradient(to right, #7c2d12, #c2410c); padding: 24px; color: #fff;">
-            <h1 style="margin: 0; font-size: 20px;">⚠️ Pengingat Produk Kritis</h1>
+        <div style="background-color: #7c2d12; background-image: linear-gradient(to right, #7c2d12, #c2410c); padding: 24px; color: #ffffff;">
+            <h1 style="margin: 0; font-size: 20px; color: #ffffff;">⚠️ Pengingat Produk Kritis</h1>
             <p style="margin: 4px 0 0; color: #ffedd5; font-size: 13px;">
                 {{ $depot['nama_depo'] ?? $depot['kode_depo'] }}
                 · {{ $formatDate($weekStart) }} s/d {{ $formatDate($depot['week_end'] ?? $weekStart) }}

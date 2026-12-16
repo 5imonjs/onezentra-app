@@ -2,8 +2,8 @@
 <html>
 <body style="font-family: Arial, Helvetica, sans-serif; color: #1f2937; line-height: 1.5;">
     <div style="max-width: 640px; margin: 0 auto; border: 1px solid #e5e7eb; border-radius: 12px; overflow: hidden;">
-        <div style="background: linear-gradient(to right, #0f172a, #1e3a8a); padding: 24px; color: #fff;">
-            <h1 style="margin: 0; font-size: 20px;">
+        <div style="background-color: #0f172a; background-image: linear-gradient(to right, #0f172a, #1e3a8a); padding: 24px; color: #ffffff;">
+            <h1 style="margin: 0; font-size: 20px; color: #ffffff;">
                 @if ($kind === 'reminder')
                     ⏰ Pengingat Opname Expired
                 @elseif ($kind === 'submitted')
