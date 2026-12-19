@@ -5,11 +5,11 @@ import type { ComponentType, Dispatch, SetStateAction } from 'react';
 import Modal from '@/components/Modal';
 import type { BiayaConfig } from '@/lib/biaya';
 import type { FormDetailRow, PhotoItem } from './BiayaThlFormHelpers';
+import { DmyDateInput } from '@/components/DmyDateInput';
 import {
   formatCurrency,
   formatRibuan,
   parseRibuan,
-  toDateInputValue,
   compressImage,
   generateId,
   requiresDriverName,
@@ -250,7 +250,14 @@ export default function BiayaThlFormModal({
 
                 <label className="block">
                   <span className="text-[11px] font-black uppercase tracking-widest text-accent-text mb-2 block">Tanggal Pengajuan</span>
-                  <input type="date" value={toDateInputValue(formData.tanggal_pengajuan)} max={todayLocal()} onChange={(e) => setFormData({ ...formData, tanggal_pengajuan: e.target.value })} className="input-field w-full border-2 border-chip-primary-border px-4 py-3 text-sm font-bold focus:border-primary-500 focus:ring-4 focus:ring-chip-primary-border transition-all" />
+                  <DmyDateInput
+                    id="tanggal-pengajuan"
+                    value={formData.tanggal_pengajuan ?? ''}
+                    min={todayLocal()}
+                    onChange={(iso) => setFormData({ ...formData, tanggal_pengajuan: iso })}
+                    placeholder="dd/mm/yyyy"
+                    className="input-field w-full border-2 border-chip-primary-border px-4 py-3 text-sm font-bold focus:border-primary-500 focus:ring-4 focus:ring-chip-primary-border transition-all"
+                  />
                 </label>
               </div>
 
