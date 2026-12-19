@@ -8,6 +8,7 @@ import { AUTHENTICATED_FILE_REL, storageFileUrl } from '@/lib/storageFile';
 import { pageWindow } from '@/lib/pagination';
 import { useAuthStore } from '@/store/auth';
 import { notifyGlobal } from '@/store/globalToast';
+import { todayLocal } from '@/lib/dates';
 import SearchInput from '@/components/SearchInput';
 import Modal from '@/components/Modal';
 import ConfirmDialog from '@/components/ConfirmDialog';
@@ -613,7 +614,7 @@ export default function BiayaThlPage() {
   const [decisionReason, setDecisionReason] = useState('');
   const [decisionBusy, setDecisionBusy] = useState(false);
   const [formData, setFormData] = useState({
-    tanggal_pengajuan: '',
+    tanggal_pengajuan: todayLocal(),
     details: [] as FormDetailRow[],
   });
   const [editingId, setEditingId] = useState<number | null>(null);
@@ -946,7 +947,7 @@ export default function BiayaThlPage() {
   };
 
   const resetForm = () => {
-    setFormData({ tanggal_pengajuan: '', details: [] });
+    setFormData({ tanggal_pengajuan: todayLocal(), details: [] });
     setSjVehicle({});
   };
 
