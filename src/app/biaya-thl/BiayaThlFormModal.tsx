@@ -5,7 +5,7 @@ import type { ComponentType, Dispatch, SetStateAction } from 'react';
 import Modal from '@/components/Modal';
 import type { BiayaConfig } from '@/lib/biaya';
 import type { FormDetailRow, PhotoItem } from './BiayaThlFormHelpers';
-import { DmyDateInput } from '@/components/DmyDateInput';
+import DmyDateInput from '@/components/DmyDateInput';
 import {
   formatCurrency,
   formatRibuan,
